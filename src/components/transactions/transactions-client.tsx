@@ -1,0 +1,385 @@
+"use client";
+
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus, Loader2, Lock, Users } from "lucide-react";
+import { createTransactionSchema } from "@/lib/validators/ledger";
+import { createTransactionAction } from "@/app/actions/ledger";
+import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import type { Database } from "@/types/database";
+import type { z } from "zod";
+
+type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
+type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
+type CreateTxInput = z.input<typeof createTransactionSchema>;
+
+export function TransactionsClient({
+  accounts,
+  transactions,
+  defaultVisibility,
+}: {
+  accounts: AccountRow[];
+  transactions: TransactionRow[];
+  defaultVisibility: "private" | "shared_summary" | "fully_shared";
+}) {
+  const [msg, setMsg] = useState<{
+    type: "success" | "destructive";
+    text: string;
+  } | null>(null);
+  const [filterType, setFilterType] = useState<string>("all");
+
+  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+
+  const form = useForm<CreateTxInput>({
+    resolver: zodResolver(createTransactionSchema),
+    defaultValues: {
+      transactionType: "expense",
+      accountId: accounts[0]?.id ?? "",
+      destinationAccountId: "",
+      paymentChannel: "upi",
+      amountInr: "",
+      occurredAt: nowLocal,
+      category: "Food & Dining",
+      merchantOrSource: "",
+      description: "",
+      note: "",
+      referenceNumber: "",
+      visibility: defaultVisibility,
+    },
+  });
+
+  const txType = form.watch("transactionType");
+
+  async function onSubmit(values: CreateTxInput) {
+    setMsg(null);
+    const res = await createTransactionAction(values);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Transaction saved." });
+      form.reset({
+        ...form.getValues(),
+        amountInr: "",
+        merchantOrSource: "",
+        description: "",
+        note: "",
+        referenceNumber: "",
+      });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+  }
+
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const filtered =
+    filterType === "all"
+      ? transactions
+      : transactions.filter((t) => t.transaction_type === filterType);
+
+  return (
+    <div className="space-y-6">
+      {msg && <Alert variant={msg.type}>{msg.text}</Alert>}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Plus className="h-4 w-4" />
+            Record Transaction
+          </CardTitle>
+          <CardDescription>
+            Record income, personal expenses, internal transfers (e.g., ATM withdrawal to cash), or refunds.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {accounts.length === 0 ? (
+            <Alert variant="warning">
+              Add at least one bank or cash account in <strong>Accounts</strong>{" "}
+              before recording transactions.
+            </Alert>
+          ) : (
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="transactionType">Type</Label>
+                  <select
+                    id="transactionType"
+                    {...form.register("transactionType")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                    <option value="internal_transfer">
+                      Internal Transfer (e.g. ATM → Cash)
+                    </option>
+                    <option value="refund">Refund / Reversal</option>
+                    <option value="reimbursement">Reimbursement</option>
+                    <option value="advance">Advance</option>
+                    <option value="adjustment">Adjustment</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="amountInr">Amount (₹)</Label>
+                  <Input
+                    id="amountInr"
+                    placeholder="250.00"
+                    {...form.register("amountInr")}
+                  />
+                  {form.formState.errors.amountInr && (
+                    <p className="text-xs text-rose-600">
+                      {form.formState.errors.amountInr.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="occurredAt">Date &amp; time (IST)</Label>
+                  <Input
+                    id="occurredAt"
+                    type="datetime-local"
+                    {...form.register("occurredAt")}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="accountId">
+                    {txType === "internal_transfer"
+                      ? "From account"
+                      : "Account"}
+                  </Label>
+                  <select
+                    id="accountId"
+                    {...form.register("accountId")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.nickname || a.account_name} (
+                        {formatPaiseToINR(a.current_balance_paise)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {txType === "internal_transfer" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="destinationAccountId">To account</Label>
+                    <select
+                      id="destinationAccountId"
+                      {...form.register("destinationAccountId")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="">Select destination...</option>
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nickname || a.account_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="paymentChannel">Payment channel</Label>
+                    <select
+                      id="paymentChannel"
+                      {...form.register("paymentChannel")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="upi">UPI</option>
+                      <option value="phonepe">PhonePe</option>
+                      <option value="bhim">BHIM</option>
+                      <option value="samsung_pay">Samsung Pay</option>
+                      <option value="whatsapp_pay">WhatsApp Pay</option>
+                      <option value="debit_card">Debit Card</option>
+                      <option value="netbanking">Netbanking</option>
+                      <option value="cash">Cash</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="visibility">Visibility</Label>
+                  <select
+                    id="visibility"
+                    {...form.register("visibility")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="private">Private (Only you)</option>
+                    <option value="shared_summary">Shared Summary</option>
+                    <option value="fully_shared">Fully Shared</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="category">Category</Label>
+                  <Input
+                    id="category"
+                    placeholder="Groceries, Salary, Emergency & Unexpected Expenses..."
+                    {...form.register("category")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="merchantOrSource">Merchant / source</Label>
+                  <Input
+                    id="merchantOrSource"
+                    placeholder="Swiggy, Employer, ATM..."
+                    {...form.register("merchantOrSource")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="description">Description</Label>
+                  <Input
+                    id="description"
+                    placeholder="Lunch, ATM withdrawal..."
+                    {...form.register("description")}
+                  />
+                  {form.formState.errors.description && (
+                    <p className="text-xs text-rose-600">
+                      {form.formState.errors.description.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                Save transaction
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Transactions Table */}
+      <Card>
+        <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <CardTitle>Transaction History</CardTitle>
+            <CardDescription>
+              Private transactions are visible only to you.
+            </CardDescription>
+          </div>
+          <select
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+          >
+            <option value="all">All types</option>
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+            <option value="shared_expense">Shared Expense</option>
+            <option value="internal_transfer">Internal Transfer</option>
+            <option value="settlement">Settlement</option>
+            <option value="refund">Refund</option>
+            <option value="loan_repayment">Loan Repayment</option>
+          </select>
+        </CardHeader>
+        <CardContent>
+          {filtered.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              No transactions match this filter yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
+                    <th className="pb-2 font-medium">Date</th>
+                    <th className="pb-2 font-medium">Description</th>
+                    <th className="pb-2 font-medium">Account / Channel</th>
+                    <th className="pb-2 font-medium">Type</th>
+                    <th className="pb-2 font-medium">Visibility</th>
+                    <th className="pb-2 text-right font-medium">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filtered.map((tx) => {
+                    const acc = tx.account_id
+                      ? accountMap.get(tx.account_id)
+                      : null;
+                    const isPositive =
+                      tx.transaction_type === "income" ||
+                      tx.transaction_type === "refund" ||
+                      tx.transaction_type === "reimbursement";
+                    return (
+                      <tr key={tx.id}>
+                        <td className="py-3 pr-3 whitespace-nowrap text-xs text-slate-500">
+                          {formatDateTimeIST(tx.occurred_at)}
+                        </td>
+                        <td className="py-3 pr-3">
+                          <p className="font-medium text-slate-900 dark:text-slate-100">
+                            {tx.description}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {tx.category}
+                            {tx.merchant_or_source
+                              ? ` · ${tx.merchant_or_source}`
+                              : ""}
+                          </p>
+                        </td>
+                        <td className="py-3 pr-3 text-xs text-slate-600 dark:text-slate-400">
+                          {acc ? acc.nickname || acc.account_name : "—"} ·{" "}
+                          {tx.payment_channel.replace("_", " ")}
+                        </td>
+                        <td className="py-3 pr-3">
+                          <Badge variant="secondary">
+                            {tx.transaction_type.replace("_", " ")}
+                          </Badge>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <Badge
+                            variant={
+                              tx.visibility === "private" ? "private" : "shared"
+                            }
+                            className="gap-1"
+                          >
+                            {tx.visibility === "private" ? (
+                              <Lock className="h-3 w-3" />
+                            ) : (
+                              <Users className="h-3 w-3" />
+                            )}
+                            {tx.visibility.replace("_", " ")}
+                          </Badge>
+                        </td>
+                        <td
+                          className={`py-3 text-right font-semibold tabular-nums ${
+                            isPositive
+                              ? "text-emerald-600"
+                              : "text-slate-900 dark:text-slate-100"
+                          }`}
+                        >
+                          {isPositive ? "+" : ""}
+                          {formatPaiseToINR(tx.amount_paise)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

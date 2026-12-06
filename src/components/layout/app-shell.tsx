@@ -1,0 +1,202 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Menu,
+  X,
+  ShieldCheck,
+  LogOut,
+  Users,
+  Lock,
+} from "lucide-react";
+import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
+import { cn } from "@/lib/utils";
+import { signOutAction } from "@/app/actions/auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { RealtimeSyncStatus } from "@/components/layout/realtime-sync";
+
+interface AppShellProps {
+  workspaceName: string;
+  userDisplayName: string;
+  userEmail: string;
+  partnerDisplayName: string | null;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  workspaceName,
+  userDisplayName,
+  userEmail,
+  partnerDisplayName,
+  children,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeItem =
+    NAV_ITEMS.find(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+    ) ?? NAV_ITEMS[0];
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-white dark:bg-slate-950">
+      <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+            <ShieldCheck className="h-4 w-4" />
+          </div>
+          <div className="leading-tight">
+            <span className="block text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              DuoLedger
+            </span>
+            <span className="block max-w-[140px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {workspaceName}
+            </span>
+          </div>
+        </Link>
+        <button
+          type="button"
+          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800/80">
+        <div className="flex items-center justify-between text-xs">
+          <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+            <Users className="h-3.5 w-3.5" />
+            {partnerDisplayName ? "2 / 2 Members" : "1 / 2 Members"}
+          </span>
+          <Badge variant={partnerDisplayName ? "shared" : "warning"}>
+            {partnerDisplayName ? "Connected" : "Invite pending"}
+          </Badge>
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        {NAV_GROUPS.map((group) => {
+          const items = NAV_ITEMS.filter((i) => i.group === group.key);
+          return (
+            <div key={group.key}>
+              <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {group.label}
+              </p>
+              <ul className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                          isActive
+                            ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span>{item.title}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+        <div className="mb-2 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-2 dark:bg-slate-900">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+              {userDisplayName}
+            </p>
+            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {userEmail}
+            </p>
+          </div>
+          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+        </div>
+        <form action={signOutAction.bind(null, "local")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            type="submit"
+            className="w-full justify-start text-slate-600 dark:text-slate-400"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
+        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] border-r border-slate-200 dark:border-slate-800">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-sm sm:px-6 lg:h-16 dark:border-slate-800 dark:bg-slate-950/90">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div>
+              <h1 className="text-base font-semibold text-slate-900 sm:text-lg dark:text-slate-100">
+                {activeItem.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <RealtimeSyncStatus />
+            <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+              INR (₹) · IST
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-6xl">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

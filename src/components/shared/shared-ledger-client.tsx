@@ -1,0 +1,550 @@
+"use client";
+
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Users,
+  Check,
+  X,
+  Loader2,
+  ArrowRightLeft,
+  Clock,
+} from "lucide-react";
+import {
+  createSharedExpenseSchema,
+  createSettlementSchema,
+} from "@/lib/validators/ledger";
+import {
+  createSharedExpenseAction,
+  reviewSharedTransactionAction,
+  createSettlementAction,
+} from "@/app/actions/ledger";
+import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
+import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import type { Database } from "@/types/database";
+import type { z } from "zod";
+
+type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
+type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
+type SplitRow = Database["public"]["Tables"]["transaction_splits"]["Row"];
+
+type SharedExpenseInput = z.input<typeof createSharedExpenseSchema>;
+type SettlementInput = z.input<typeof createSettlementSchema>;
+
+export interface SharedTransactionWithSplits extends TransactionRow {
+  splits: SplitRow[];
+}
+
+export function SharedLedgerClient({
+  currentUserId,
+  currentUserName,
+  partnerId,
+  partnerName,
+  accounts,
+  sharedTransactions,
+}: {
+  currentUserId: string;
+  currentUserName: string;
+  partnerId: string | null;
+  partnerName: string | null;
+  accounts: AccountRow[];
+  sharedTransactions: SharedTransactionWithSplits[];
+}) {
+  const [msg, setMsg] = useState<{
+    type: "success" | "destructive";
+    text: string;
+  } | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+
+  const expenseForm = useForm<SharedExpenseInput>({
+    resolver: zodResolver(createSharedExpenseSchema),
+    defaultValues: {
+      accountId: accounts[0]?.id ?? "",
+      paymentChannel: "upi",
+      amountInr: "",
+      occurredAt: nowLocal,
+      category: "Food & Groceries",
+      merchantOrSource: "",
+      description: "",
+      note: "",
+      splitMode: "equal",
+      payerExactInr: "",
+      payerPercentage: "50",
+    },
+  });
+
+  const settlementForm = useForm<SettlementInput>({
+    resolver: zodResolver(createSettlementSchema),
+    defaultValues: {
+      payerId: currentUserId,
+      accountId: accounts[0]?.id ?? "",
+      paymentChannel: "upi",
+      amountInr: "",
+      description: "Shared ledger settlement",
+      referenceNumber: "",
+    },
+  });
+
+  const splitMode = expenseForm.watch("splitMode");
+
+  const netBalancePaise = partnerId
+    ? computeNetSharedBalancePaise(sharedTransactions, currentUserId, partnerId)
+    : 0;
+
+  const pendingForReview = sharedTransactions.filter(
+    (t) => t.status === "pending_review"
+  );
+
+  async function onCreateSharedExpense(values: SharedExpenseInput) {
+    setMsg(null);
+    const res = await createSharedExpenseAction(values);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Shared expense saved." });
+      expenseForm.reset({
+        ...expenseForm.getValues(),
+        amountInr: "",
+        merchantOrSource: "",
+        description: "",
+        note: "",
+        payerExactInr: "",
+      });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+  }
+
+  async function onCreateSettlement(values: SettlementInput) {
+    setMsg(null);
+    const res = await createSettlementAction(values);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Settlement recorded." });
+      settlementForm.reset({
+        ...settlementForm.getValues(),
+        amountInr: "",
+        referenceNumber: "",
+      });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+  }
+
+  async function handleReview(
+    txId: string,
+    decision: "approved" | "rejected"
+  ) {
+    setMsg(null);
+    setReviewingId(txId);
+    const res = await reviewSharedTransactionAction(txId, decision);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
+  if (!partnerId || !partnerName) {
+    return (
+      <Alert variant="warning">
+        Connect your partner in <strong>Settings &amp; Security</strong> before
+        recording shared expenses or settlements.
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {msg && <Alert variant={msg.type}>{msg.text}</Alert>}
+
+      {/* Net Balance Banner */}
+      <Card>
+        <CardContent className="flex flex-col justify-between gap-4 pt-6 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+              Confirmed Shared Net Balance
+            </p>
+            <p className="text-2xl font-semibold tabular-nums">
+              {netBalancePaise === 0
+                ? "All settled (₹0.00)"
+                : netBalancePaise > 0
+                  ? `${partnerName} owes you ${formatPaiseToINR(netBalancePaise)}`
+                  : `You owe ${partnerName} ${formatPaiseToINR(Math.abs(netBalancePaise))}`}
+            </p>
+            <p className="text-xs text-slate-500">
+              Calculated from approved shared expenses and settlements only.
+            </p>
+          </div>
+          <Badge variant={netBalancePaise === 0 ? "shared" : "warning"}>
+            <Users className="mr-1 h-3.5 w-3.5" />
+            {currentUserName} &amp; {partnerName}
+          </Badge>
+        </CardContent>
+      </Card>
+
+      {/* Pending Approvals Queue */}
+      {pendingForReview.length > 0 && (
+        <Card className="border-amber-200 dark:border-amber-900/60">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="h-4 w-4 text-amber-600" />
+              Pending Review ({pendingForReview.length})
+            </CardTitle>
+            <CardDescription>
+              Pending shared expenses do not affect the confirmed net balance until approved by the other participant.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pendingForReview.map((tx) => {
+              const isCreator = tx.created_by === currentUserId;
+              const partnerSplit = tx.splits.find(
+                (s) => s.user_id === currentUserId
+              );
+              return (
+                <div
+                  key={tx.id}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-800"
+                >
+                  <div className="space-y-0.5 text-sm">
+                    <p className="font-medium">{tx.description}</p>
+                    <p className="text-xs text-slate-500">
+                      Total: {formatPaiseToINR(tx.amount_paise)} · Your share:{" "}
+                      {formatPaiseToINR(partnerSplit?.share_amount_paise ?? 0)} ·{" "}
+                      {formatDateTimeIST(tx.occurred_at)}
+                    </p>
+                  </div>
+                  {isCreator ? (
+                    <Badge variant="warning">Waiting for {partnerName}</Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReview(tx.id, "approved")}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReview(tx.id, "rejected")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Forms: Add Shared Expense & Record Settlement */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Add Shared Expense</CardTitle>
+            <CardDescription>
+              Split 50/50, by exact INR, by percentage, or 100% responsibility.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {accounts.length === 0 ? (
+              <Alert variant="warning">
+                Add an account first in <strong>Accounts</strong> to record who paid.
+              </Alert>
+            ) : (
+              <form
+                onSubmit={expenseForm.handleSubmit(onCreateSharedExpense)}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sharedAmount">Total Amount (₹)</Label>
+                    <Input
+                      id="sharedAmount"
+                      placeholder="400.00"
+                      {...expenseForm.register("amountInr")}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="splitMode">Split Mode</Label>
+                    <select
+                      id="splitMode"
+                      {...expenseForm.register("splitMode")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="equal">50 / 50 Equal</option>
+                      <option value="exact">Custom Amount (INR)</option>
+                      <option value="percentage">Percentage (%)</option>
+                      <option value="full_other">
+                        100% {partnerName}&apos;s Responsibility
+                      </option>
+                      <option value="full_self">
+                        100% Your Responsibility
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                {splitMode === "exact" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="payerExactInr">
+                      Your share (₹) — {partnerName} covers the rest
+                    </Label>
+                    <Input
+                      id="payerExactInr"
+                      placeholder="150.00"
+                      {...expenseForm.register("payerExactInr")}
+                    />
+                  </div>
+                )}
+
+                {splitMode === "percentage" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="payerPercentage">
+                      Your percentage (%) — {partnerName} covers the rest
+                    </Label>
+                    <Input
+                      id="payerPercentage"
+                      type="number"
+                      min={0}
+                      max={100}
+                      {...expenseForm.register("payerPercentage")}
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sharedAccount">Paid from account</Label>
+                    <select
+                      id="sharedAccount"
+                      {...expenseForm.register("accountId")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nickname || a.account_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sharedChannel">Channel</Label>
+                    <select
+                      id="sharedChannel"
+                      {...expenseForm.register("paymentChannel")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="upi">UPI</option>
+                      <option value="phonepe">PhonePe</option>
+                      <option value="bhim">BHIM</option>
+                      <option value="samsung_pay">Samsung Pay</option>
+                      <option value="whatsapp_pay">WhatsApp Pay</option>
+                      <option value="debit_card">Debit Card</option>
+                      <option value="cash">Cash</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sharedCategory">Category</Label>
+                    <Input
+                      id="sharedCategory"
+                      {...expenseForm.register("category")}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sharedDate">Date &amp; time</Label>
+                    <Input
+                      id="sharedDate"
+                      type="datetime-local"
+                      {...expenseForm.register("occurredAt")}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="sharedDesc">Description</Label>
+                  <Input
+                    id="sharedDesc"
+                    placeholder="Dinner, groceries, electricity bill..."
+                    {...expenseForm.register("description")}
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={expenseForm.formState.isSubmitting}
+                >
+                  {expenseForm.formState.isSubmitting && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  Record shared expense
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ArrowRightLeft className="h-4 w-4" />
+              Record Settlement
+            </CardTitle>
+            <CardDescription>
+              Settle outstanding shared expenses without erasing individual history.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={settlementForm.handleSubmit(onCreateSettlement)}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="settlePayer">Who is paying?</Label>
+                <select
+                  id="settlePayer"
+                  {...settlementForm.register("payerId")}
+                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                >
+                  <option value={currentUserId}>
+                    {currentUserName} → {partnerName}
+                  </option>
+                  <option value={partnerId}>
+                    {partnerName} → {currentUserName}
+                  </option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="settleAmount">Amount (₹)</Label>
+                  <Input
+                    id="settleAmount"
+                    placeholder="200.00"
+                    {...settlementForm.register("amountInr")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="settleChannel">Channel</Label>
+                  <select
+                    id="settleChannel"
+                    {...settlementForm.register("paymentChannel")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="upi">UPI</option>
+                    <option value="phonepe">PhonePe</option>
+                    <option value="bhim">BHIM</option>
+                    <option value="cash">Cash</option>
+                    <option value="netbanking">Netbanking</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settleDesc">Description</Label>
+                <Input
+                  id="settleDesc"
+                  {...settlementForm.register("description")}
+                />
+              </div>
+
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full"
+                disabled={settlementForm.formState.isSubmitting}
+              >
+                {settlementForm.formState.isSubmitting && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                Record settlement
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Shared History */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Shared Ledger History</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {sharedTransactions.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              No shared expenses or settlements recorded yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {sharedTransactions.map((tx) => {
+                const payerLabel =
+                  tx.actual_payer_id === currentUserId
+                    ? currentUserName
+                    : partnerName;
+                return (
+                  <div
+                    key={tx.id}
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm sm:flex-row sm:items-center dark:border-slate-800"
+                  >
+                    <div>
+                      <p className="font-medium">{tx.description}</p>
+                      <p className="text-xs text-slate-500">
+                        Paid by {payerLabel} ·{" "}
+                        {tx.transaction_type.replace("_", " ")} ·{" "}
+                        {formatDateTimeIST(tx.occurred_at)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge
+                        variant={
+                          tx.status === "approved"
+                            ? "shared"
+                            : tx.status === "rejected"
+                              ? "destructive"
+                              : "warning"
+                        }
+                      >
+                        {tx.status.replace("_", " ")}
+                      </Badge>
+                      <span className="font-semibold tabular-nums">
+                        {formatPaiseToINR(tx.amount_paise)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

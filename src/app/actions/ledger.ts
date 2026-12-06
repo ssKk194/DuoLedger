@@ -1,0 +1,487 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedContext } from "@/lib/workspace/get-context";
+import { rupeesToPaise, computeTwoPersonSplits } from "@/lib/ledger/math";
+import {
+  createAccountSchema,
+  verifyBalanceSchema,
+  createDebitCardSchema,
+  createTransactionSchema,
+  createSharedExpenseSchema,
+  createSettlementSchema,
+  createLoanSchema,
+  recordLoanRepaymentSchema,
+} from "@/lib/validators/ledger";
+import type { ActionResult } from "@/app/actions/auth";
+
+export async function createAccountAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = createAccountSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid account details",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  let openingPaise = 0;
+  try {
+    openingPaise = rupeesToPaise(parsed.data.openingBalanceInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const { error } = await supabase.from("accounts").insert({
+    workspace_id: ctx.workspace!.id,
+    owner_id: ctx.user.id,
+    account_kind: parsed.data.accountKind,
+    account_name: parsed.data.accountName,
+    bank_name: parsed.data.accountKind === "cash" ? "Cash" : parsed.data.bankName,
+    nickname: parsed.data.nickname,
+    account_type:
+      parsed.data.accountKind === "cash" ? "cash" : parsed.data.accountType,
+    masked_number: parsed.data.maskedNumber,
+    opening_balance_paise: openingPaise,
+    current_balance_paise: openingPaise,
+    visibility: parsed.data.visibility,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Account created." };
+}
+
+export async function verifyAccountBalanceAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = verifyBalanceSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid balance",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  let verifiedPaise = 0;
+  try {
+    verifiedPaise = rupeesToPaise(parsed.data.verifiedBalanceInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const { error } = await supabase
+    .from("accounts")
+    .update({
+      verified_balance_paise: verifiedPaise,
+      verified_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.accountId)
+    .eq("owner_id", ctx.user.id);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/accounts");
+  return { ok: true, message: "Manual balance verification saved." };
+}
+
+export async function createDebitCardAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = createDebitCardSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid debit card details",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("debit_cards").insert({
+    workspace_id: ctx.workspace!.id,
+    owner_id: ctx.user.id,
+    account_id: parsed.data.accountId,
+    card_name: parsed.data.cardName,
+    last_four: parsed.data.lastFour,
+    network: parsed.data.network,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/accounts");
+  return { ok: true, message: "Debit card linked." };
+}
+
+export async function createTransactionAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = createTransactionSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid transaction details",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  let amountPaise = 0;
+  try {
+    amountPaise = rupeesToPaise(parsed.data.amountInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  if (amountPaise <= 0) {
+    return { ok: false, error: "Amount must be greater than ₹0.00" };
+  }
+
+  if (
+    parsed.data.transactionType === "internal_transfer" &&
+    !parsed.data.destinationAccountId
+  ) {
+    return {
+      ok: false,
+      error: "Select a destination account for an internal transfer.",
+    };
+  }
+
+  const { error } = await supabase.rpc("create_transaction_atomic", {
+    p_workspace_id: ctx.workspace!.id,
+    p_actual_payer_id: ctx.user.id,
+    p_account_id: parsed.data.accountId,
+    p_destination_account_id: parsed.data.destinationAccountId || null,
+    p_payment_channel: parsed.data.paymentChannel,
+    p_transaction_type: parsed.data.transactionType,
+    p_amount_paise: amountPaise,
+    p_occurred_at: new Date(parsed.data.occurredAt).toISOString(),
+    p_category: parsed.data.category,
+    p_merchant_or_source: parsed.data.merchantOrSource,
+    p_description: parsed.data.description,
+    p_note: parsed.data.note,
+    p_reference_number: parsed.data.referenceNumber,
+    p_visibility: parsed.data.visibility,
+    p_splits: [],
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Transaction recorded." };
+}
+
+export async function createSharedExpenseAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = createSharedExpenseSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid shared expense",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  if (!ctx.partner) {
+    return {
+      ok: false,
+      error: "Connect your partner in Settings before recording shared expenses.",
+    };
+  }
+
+  let amountPaise = 0;
+  try {
+    amountPaise = rupeesToPaise(parsed.data.amountInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  if (amountPaise <= 0) {
+    return { ok: false, error: "Amount must be greater than ₹0.00" };
+  }
+
+  let splits;
+  try {
+    splits = computeTwoPersonSplits({
+      totalAmountPaise: amountPaise,
+      payerId: ctx.user.id,
+      partnerId: ctx.partner.id,
+      mode: parsed.data.splitMode,
+      payerExactPaise: parsed.data.payerExactInr
+        ? rupeesToPaise(parsed.data.payerExactInr)
+        : undefined,
+      payerPercentage: parsed.data.payerPercentage
+        ? Number.parseFloat(parsed.data.payerPercentage)
+        : undefined,
+    });
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("create_transaction_atomic", {
+    p_workspace_id: ctx.workspace!.id,
+    p_actual_payer_id: ctx.user.id,
+    p_account_id: parsed.data.accountId,
+    p_destination_account_id: null,
+    p_payment_channel: parsed.data.paymentChannel,
+    p_transaction_type: "shared_expense",
+    p_amount_paise: amountPaise,
+    p_occurred_at: new Date(parsed.data.occurredAt).toISOString(),
+    p_category: parsed.data.category,
+    p_merchant_or_source: parsed.data.merchantOrSource,
+    p_description: parsed.data.description,
+    p_note: parsed.data.note,
+    p_reference_number: "",
+    p_visibility: "shared_summary",
+    p_splits: splits.map((s) => ({
+      user_id: s.userId,
+      share_amount_paise: s.shareAmountPaise,
+      share_percentage: s.sharePercentage,
+      split_mode: s.splitMode,
+    })),
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: "Shared expense recorded and sent for partner review.",
+  };
+}
+
+export async function reviewSharedTransactionAction(
+  transactionId: string,
+  decision: "approved" | "rejected",
+  comment = ""
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_shared_transaction", {
+    p_transaction_id: transactionId,
+    p_decision: decision,
+    p_comment: comment,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Transaction ${decision}.`,
+  };
+}
+
+export async function createSettlementAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = createSettlementSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid settlement",
+    };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  let amountPaise = 0;
+  try {
+    amountPaise = rupeesToPaise(parsed.data.amountInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const { error } = await supabase.rpc("create_transaction_atomic", {
+    p_workspace_id: ctx.workspace!.id,
+    p_actual_payer_id: parsed.data.payerId,
+    p_account_id: parsed.data.accountId || null,
+    p_destination_account_id: null,
+    p_payment_channel: parsed.data.paymentChannel,
+    p_transaction_type: "settlement",
+    p_amount_paise: amountPaise,
+    p_occurred_at: new Date().toISOString(),
+    p_category: "Settlement",
+    p_merchant_or_source: "",
+    p_description: parsed.data.description,
+    p_note: "",
+    p_reference_number: parsed.data.referenceNumber,
+    p_visibility: "shared_summary",
+    p_splits: [],
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Settlement recorded." };
+}
+
+export async function createLoanAction(values: unknown): Promise<ActionResult> {
+  const parsed = createLoanSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid loan details",
+    };
+  }
+
+  if (parsed.data.lenderId === parsed.data.borrowerId) {
+    return { ok: false, error: "Lender and borrower must be different people." };
+  }
+
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  let principalPaise = 0;
+  try {
+    principalPaise = rupeesToPaise(parsed.data.principalInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  if (principalPaise <= 0) {
+    return { ok: false, error: "Loan amount must be greater than ₹0.00" };
+  }
+
+  let linkedTxId: string | null = null;
+  if (parsed.data.accountId) {
+    const { data: txId, error: txErr } = await supabase.rpc(
+      "create_transaction_atomic",
+      {
+        p_workspace_id: ctx.workspace!.id,
+        p_actual_payer_id: parsed.data.lenderId,
+        p_account_id: parsed.data.accountId,
+        p_destination_account_id: null,
+        p_payment_channel: parsed.data.paymentChannel,
+        p_transaction_type:
+          parsed.data.loanKind === "temp_holding"
+            ? "temp_holding"
+            : parsed.data.loanKind === "purchase_advance"
+              ? "purchase_advance"
+              : "loan",
+        p_amount_paise: principalPaise,
+        p_occurred_at: new Date(parsed.data.loanDate).toISOString(),
+        p_category: "Loans & Advances",
+        p_merchant_or_source: "",
+        p_description: parsed.data.description,
+        p_note: "",
+        p_reference_number: "",
+        p_visibility: parsed.data.visibility,
+        p_splits: [],
+      }
+    );
+    if (txErr) {
+      return { ok: false, error: txErr.message };
+    }
+    linkedTxId = txId;
+  }
+
+  const { error } = await supabase.from("loans").insert({
+    workspace_id: ctx.workspace!.id,
+    created_by: ctx.user.id,
+    lender_id: parsed.data.lenderId,
+    borrower_id: parsed.data.borrowerId,
+    loan_kind: parsed.data.loanKind,
+    principal_paise: principalPaise,
+    outstanding_paise: principalPaise,
+    loan_date: parsed.data.loanDate,
+    due_date: parsed.data.dueDate || null,
+    repayment_schedule: parsed.data.repaymentSchedule,
+    description: parsed.data.description,
+    visibility: parsed.data.visibility,
+    linked_transaction_id: linkedTxId,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/loans");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Loan record created." };
+}
+
+export async function recordLoanRepaymentAction(
+  values: unknown
+): Promise<ActionResult> {
+  const parsed = recordLoanRepaymentSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid repayment details",
+    };
+  }
+
+  let amountPaise = 0;
+  try {
+    amountPaise = rupeesToPaise(parsed.data.amountInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_loan_repayment_atomic", {
+    p_loan_id: parsed.data.loanId,
+    p_repayment_kind: parsed.data.repaymentKind,
+    p_amount_paise: amountPaise,
+    p_account_id: parsed.data.accountId || null,
+    p_payment_channel: parsed.data.paymentChannel,
+    p_note: parsed.data.note,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/loans");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message:
+      parsed.data.repaymentKind === "waiver"
+        ? "Debt waiver recorded."
+        : "Repayment recorded.",
+  };
+}

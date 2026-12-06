@@ -1,0 +1,55 @@
+import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedContext } from "@/lib/workspace/get-context";
+import {
+  SharedLedgerClient,
+  type SharedTransactionWithSplits,
+} from "@/components/shared/shared-ledger-client";
+
+export default async function SharedLedgerPage() {
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  const [{ data: accounts }, { data: txs }, { data: splits }] =
+    await Promise.all([
+      supabase
+        .from("accounts")
+        .select("*")
+        .eq("owner_id", ctx.user.id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("transactions")
+        .select("*")
+        .in("transaction_type", ["shared_expense", "settlement", "reimbursement"])
+        .order("occurred_at", { ascending: false })
+        .limit(100),
+      supabase.from("transaction_splits").select("*"),
+    ]);
+
+  const splitsByTx = new Map<
+    string,
+    NonNullable<typeof splits>
+  >();
+  for (const s of splits ?? []) {
+    const arr = splitsByTx.get(s.transaction_id) ?? [];
+    arr.push(s);
+    splitsByTx.set(s.transaction_id, arr);
+  }
+
+  const sharedTransactions: SharedTransactionWithSplits[] = (txs ?? []).map(
+    (t) => ({
+      ...t,
+      splits: splitsByTx.get(t.id) ?? [],
+    })
+  );
+
+  return (
+    <SharedLedgerClient
+      currentUserId={ctx.user.id}
+      currentUserName={ctx.profile.display_name || ctx.user.email}
+      partnerId={ctx.partner?.id ?? null}
+      partnerName={ctx.partner?.display_name ?? null}
+      accounts={accounts ?? []}
+      sharedTransactions={sharedTransactions}
+    />
+  );
+}
