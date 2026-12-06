@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  Trash2,
 } from "lucide-react";
 import {
   createAccountSchema,
@@ -20,6 +21,7 @@ import {
   createAccountAction,
   verifyAccountBalanceAction,
   createDebitCardAction,
+  deleteAccountAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateIST } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -58,6 +60,7 @@ export function AccountsClient({
   } | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifyValue, setVerifyValue] = useState<string>("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const accountForm = useForm<CreateAccountInput>({
     resolver: zodResolver(createAccountSchema),
@@ -134,6 +137,25 @@ export function AccountsClient({
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
+  }
+
+  async function handleDeleteAccount(accountId: string, accountLabel: string) {
+    if (
+      !window.confirm(
+        `Delete account "${accountLabel}"? This only succeeds if no transactions are linked to it.`
+      )
+    ) {
+      return;
+    }
+    setMsg(null);
+    setDeletingId(accountId);
+    const res = await deleteAccountAction(accountId);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Account deleted." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setDeletingId(null);
   }
 
   const ownAccounts = accounts.filter((a) => a.owner_id === currentUserId);
@@ -287,19 +309,41 @@ export function AccountsClient({
                     </Button>
                   </div>
                 ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      setVerifyingId(acc.id);
-                      setVerifyValue(
-                        (acc.current_balance_paise / 100).toFixed(2)
-                      );
-                    }}
-                  >
-                    Verify physical / bank balance
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        setVerifyingId(acc.id);
+                        setVerifyValue(
+                          (acc.current_balance_paise / 100).toFixed(2)
+                        );
+                      }}
+                    >
+                      Verify physical / bank balance
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={deletingId === acc.id}
+                      onClick={() =>
+                        handleDeleteAccount(
+                          acc.id,
+                          acc.nickname || acc.account_name
+                        )
+                      }
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                    >
+                      {deletingId === acc.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      Delete
+                    </Button>
+                  </div>
                 )}
               </CardContent>
             </Card>

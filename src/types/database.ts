@@ -313,6 +313,9 @@ export interface Database {
           visibility: VisibilityMode;
           status: TransactionStatus;
           related_transaction_id: string | null;
+          delete_requested_by: string | null;
+          delete_requested_at: string | null;
+          delete_reason: string;
           created_at: string;
           updated_at: string;
         };
@@ -947,6 +950,20 @@ export interface Database {
           p_comment?: string;
         };
         Returns: undefined;
+      };
+      request_shared_transaction_delete: {
+        Args: {
+          p_transaction_id: string;
+          p_reason?: string;
+        };
+        Returns: string;
+      };
+      review_shared_transaction_delete: {
+        Args: {
+          p_transaction_id: string;
+          p_approve: boolean;
+        };
+        Returns: string;
       };
       record_loan_repayment_atomic: {
         Args: {

@@ -485,3 +485,114 @@ export async function recordLoanRepaymentAction(
         : "Repayment recorded.",
   };
 }
+
+export async function deleteAccountAction(
+  accountId: string
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  const { data: acc, error: fetchErr } = await supabase
+    .from("accounts")
+    .select("id, account_name, owner_id")
+    .eq("id", accountId)
+    .eq("owner_id", ctx.user.id)
+    .single();
+
+  if (fetchErr || !acc) {
+    return { ok: false, error: "Account not found." };
+  }
+
+  const { error } = await supabase
+    .from("accounts")
+    .delete()
+    .eq("id", accountId)
+    .eq("owner_id", ctx.user.id);
+
+  if (error) {
+    if (error.code === "23503") {
+      return {
+        ok: false,
+        error:
+          "Cannot delete an account that has existing transactions. Remove or reassign its transactions first.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  await supabase.from("audit_logs").insert({
+    workspace_id: ctx.workspace!.id,
+    actor_id: ctx.user.id,
+    action: "account.deleted",
+    entity_type: "account",
+    entity_id: accountId,
+    visibility: "private",
+    metadata: { account_name: acc.account_name },
+  });
+
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Account deleted." };
+}
+
+export async function requestSharedTransactionDeleteAction(
+  transactionId: string,
+  reason = ""
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: result, error } = await supabase.rpc(
+    "request_shared_transaction_delete",
+    {
+      p_transaction_id: transactionId,
+      p_reason: reason,
+    }
+  );
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+
+  return {
+    ok: true,
+    message:
+      result === "deleted"
+        ? "Unapproved shared entry deleted."
+        : "Delete request sent. Waiting for your partner's approval.",
+  };
+}
+
+export async function reviewSharedTransactionDeleteAction(
+  transactionId: string,
+  approve: boolean
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: result, error } = await supabase.rpc(
+    "review_shared_transaction_delete",
+    {
+      p_transaction_id: transactionId,
+      p_approve: approve,
+    }
+  );
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+
+  return {
+    ok: true,
+    message:
+      result === "deleted"
+        ? "Shared entry deleted with both participants' approval."
+        : "Delete request rejected. Entry kept in shared ledger.",
+  };
+}

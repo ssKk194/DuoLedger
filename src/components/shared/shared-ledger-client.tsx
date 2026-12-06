@@ -10,6 +10,7 @@ import {
   Loader2,
   ArrowRightLeft,
   Clock,
+  Trash2,
 } from "lucide-react";
 import {
   createSharedExpenseSchema,
@@ -19,6 +20,8 @@ import {
   createSharedExpenseAction,
   reviewSharedTransactionAction,
   createSettlementAction,
+  requestSharedTransactionDeleteAction,
+  reviewSharedTransactionDeleteAction,
 } from "@/app/actions/ledger";
 import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
 import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
@@ -111,6 +114,9 @@ export function SharedLedgerClient({
   const pendingForReview = sharedTransactions.filter(
     (t) => t.status === "pending_review"
   );
+  const pendingDeleteRequests = sharedTransactions.filter(
+    (t) => Boolean(t.delete_requested_by)
+  );
 
   async function onCreateSharedExpense(values: SharedExpenseInput) {
     setMsg(null);
@@ -154,6 +160,38 @@ export function SharedLedgerClient({
     const res = await reviewSharedTransactionAction(txId, decision);
     if (res.ok) {
       setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
+  async function handleRequestDelete(tx: SharedTransactionWithSplits) {
+    const needsPartnerApproval = tx.status === "approved";
+    const confirmed = window.confirm(
+      needsPartnerApproval
+        ? `Request to delete "${tx.description}"? ${partnerName} will need to approve this deletion.`
+        : `Delete unapproved entry "${tx.description}" immediately?`
+    );
+    if (!confirmed) return;
+
+    setMsg(null);
+    setReviewingId(tx.id);
+    const res = await requestSharedTransactionDeleteAction(tx.id);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Updated." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
+  async function handleReviewDelete(txId: string, approve: boolean) {
+    setMsg(null);
+    setReviewingId(txId);
+    const res = await reviewSharedTransactionDeleteAction(txId, approve);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Updated." });
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
@@ -249,6 +287,66 @@ export function SharedLedgerClient({
                       >
                         <X className="h-3.5 w-3.5" />
                         Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pending Delete Requests (Requires Partner Approval) */}
+      {pendingDeleteRequests.length > 0 && (
+        <Card className="border-rose-200 dark:border-rose-900/60">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Trash2 className="h-4 w-4 text-rose-600" />
+              Pending Delete Approvals ({pendingDeleteRequests.length})
+            </CardTitle>
+            <CardDescription>
+              Deleting an approved shared ledger entry requires the other participant&apos;s approval.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pendingDeleteRequests.map((tx) => {
+              const requestedByMe = tx.delete_requested_by === currentUserId;
+              return (
+                <div
+                  key={tx.id}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-800"
+                >
+                  <div className="space-y-0.5 text-sm">
+                    <p className="font-medium">{tx.description}</p>
+                    <p className="text-xs text-slate-500">
+                      Amount: {formatPaiseToINR(tx.amount_paise)} · Requested by{" "}
+                      {requestedByMe ? currentUserName : partnerName}
+                    </p>
+                  </div>
+                  {requestedByMe ? (
+                    <Badge variant="warning">
+                      Waiting for {partnerName}&apos;s approval
+                    </Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReviewDelete(tx.id, true)}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve Delete
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReviewDelete(tx.id, false)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Keep Entry
                       </Button>
                     </div>
                   )}
@@ -522,7 +620,7 @@ export function SharedLedgerClient({
                         {formatDateTimeIST(tx.occurred_at)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3">
                       <Badge
                         variant={
                           tx.status === "approved"
@@ -537,6 +635,20 @@ export function SharedLedgerClient({
                       <span className="font-semibold tabular-nums">
                         {formatPaiseToINR(tx.amount_paise)}
                       </span>
+                      {!tx.delete_requested_by ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={reviewingId === tx.id}
+                          onClick={() => handleRequestDelete(tx)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                          title="Delete shared entry"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : (
+                        <Badge variant="warning">Delete pending</Badge>
+                      )}
                     </div>
                   </div>
                 );
