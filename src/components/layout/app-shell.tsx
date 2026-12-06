@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -35,10 +35,18 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  const effectivePath = pendingHref ?? pathname;
   const activeItem =
     NAV_ITEMS.find(
-      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+      (item) =>
+        effectivePath === item.href ||
+        effectivePath.startsWith(`${item.href}/`)
     ) ?? NAV_ITEMS[0];
 
   const sidebarContent = (
@@ -91,13 +99,18 @@ export function AppShell({
                 {items.map((item) => {
                   const Icon = item.icon;
                   const isActive =
-                    pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
+                    effectivePath === item.href ||
+                    effectivePath.startsWith(`${item.href}/`);
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
-                        onClick={() => setMobileOpen(false)}
+                        onClick={() => {
+                          if (item.href !== pathname) {
+                            setPendingHref(item.href);
+                          }
+                          setMobileOpen(false);
+                        }}
                         className={cn(
                           "flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
                           isActive
@@ -194,7 +207,24 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-6xl">{children}</div>
+          <div className="mx-auto max-w-6xl">
+            {pendingHref ? (
+              <div className="space-y-6 animate-pulse">
+                <div className="h-20 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950" />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-28 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950"
+                    />
+                  ))}
+                </div>
+                <div className="h-64 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950" />
+              </div>
+            ) : (
+              children
+            )}
+          </div>
         </main>
       </div>
     </div>

@@ -54,12 +54,11 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // IMPORTANT: Always use getUser() on the server to validate the session with Supabase Auth.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Use getClaims() in middleware for fast local JWT validation without blocking every tab switch.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(claimsData?.claims?.sub);
 
-  if (!user && !isPublicRoute) {
+  if (!isAuthenticated && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     if (pathname !== "/") {
@@ -69,7 +68,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    user &&
+    isAuthenticated &&
     (pathname === "/login" ||
       pathname === "/signup" ||
       pathname === "/forgot-password")
