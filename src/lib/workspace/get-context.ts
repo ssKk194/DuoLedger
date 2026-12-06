@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -25,16 +26,14 @@ export interface WorkspaceContext {
   pendingInvitations: WorkspaceInvitation[];
 }
 
-export async function getAuthenticatedContext(options?: {
-  requireWorkspace?: boolean;
-}): Promise<WorkspaceContext> {
+const loadWorkspaceContext = cache(async (): Promise<WorkspaceContext | null> => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    return null;
   }
 
   const [{ data: profile }, { data: privatePreferences }, { data: memberships }] =
@@ -54,37 +53,24 @@ export async function getAuthenticatedContext(options?: {
 
   const membership = memberships?.[0] ?? null;
 
-  if (!membership && options?.requireWorkspace) {
-    redirect("/onboarding");
-  }
-
   let workspace: Workspace | null = null;
   let partner: Profile | null = null;
   let partnerMembership: WorkspaceMember | null = null;
-  let pendingInvitations: WorkspaceInvitation[] = [];
 
   if (membership) {
-    const [{ data: ws }, { data: allMembers }, { data: invites }] =
-      await Promise.all([
-        supabase
-          .from("workspaces")
-          .select("*")
-          .eq("id", membership.workspace_id)
-          .single(),
-        supabase
-          .from("workspace_members")
-          .select("*")
-          .eq("workspace_id", membership.workspace_id),
-        supabase
-          .from("workspace_invitations")
-          .select("*")
-          .eq("workspace_id", membership.workspace_id)
-          .eq("status", "pending")
-          .order("created_at", { ascending: false }),
-      ]);
+    const [{ data: ws }, { data: allMembers }] = await Promise.all([
+      supabase
+        .from("workspaces")
+        .select("*")
+        .eq("id", membership.workspace_id)
+        .single(),
+      supabase
+        .from("workspace_members")
+        .select("*")
+        .eq("workspace_id", membership.workspace_id),
+    ]);
 
     workspace = ws ?? null;
-    pendingInvitations = invites ?? [];
 
     const otherMember = (allMembers ?? []).find((m) => m.user_id !== user.id);
     if (otherMember) {
@@ -122,6 +108,22 @@ export async function getAuthenticatedContext(options?: {
     membership,
     partner,
     partnerMembership,
-    pendingInvitations,
+    pendingInvitations: [],
   };
+});
+
+export async function getAuthenticatedContext(options?: {
+  requireWorkspace?: boolean;
+}): Promise<WorkspaceContext> {
+  const ctx = await loadWorkspaceContext();
+
+  if (!ctx) {
+    redirect("/login");
+  }
+
+  if (!ctx.membership && options?.requireWorkspace) {
+    redirect("/onboarding");
+  }
+
+  return ctx;
 }
