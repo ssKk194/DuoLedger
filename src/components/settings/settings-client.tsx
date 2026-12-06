@@ -133,7 +133,9 @@ export function SettingsClient({
   }
 
   async function handleCopyLink(token: string, id: string) {
-    const url = `${appUrl}/onboarding?token=${encodeURIComponent(token)}`;
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : appUrl;
+    const url = `${origin}/onboarding?token=${encodeURIComponent(token)}`;
     await navigator.clipboard.writeText(url);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);

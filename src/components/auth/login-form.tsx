@@ -91,7 +91,13 @@ export function LoginForm({
       <CardFooter className="justify-center border-t border-slate-100 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
         New to DuoLedger?{" "}
         <Link
-          href="/signup"
+          href={
+            nextPath && nextPath.includes("token=")
+              ? `/signup?token=${encodeURIComponent(
+                  new URLSearchParams(nextPath.split("?")[1] ?? "").get("token") ?? ""
+                )}`
+              : "/signup"
+          }
           className="ml-1 font-medium text-slate-900 hover:underline dark:text-slate-100"
         >
           Create an account
