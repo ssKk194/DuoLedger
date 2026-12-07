@@ -143,3 +143,31 @@ export async function getAuthenticatedContext(options?: {
 
   return ctx;
 }
+
+/**
+ * Ultra-fast 1-query context for Server Actions that only need userId + workspaceId.
+ */
+export async function getFastActionContext(): Promise<{
+  userId: string;
+  workspaceId: string;
+}> {
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub;
+  if (!userId) {
+    redirect("/login");
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("workspace_id")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+
+  if (!membership?.workspace_id) {
+    redirect("/onboarding");
+  }
+
+  return { userId, workspaceId: membership.workspace_id };
+}

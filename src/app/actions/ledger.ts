@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getAuthenticatedContext } from "@/lib/workspace/get-context";
+import {
+  getAuthenticatedContext,
+  getFastActionContext,
+} from "@/lib/workspace/get-context";
 import { rupeesToPaise, computeTwoPersonSplits } from "@/lib/ledger/math";
 import {
   createAccountSchema,
@@ -27,7 +30,7 @@ export async function createAccountAction(
     };
   }
 
-  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const { userId, workspaceId } = await getFastActionContext();
   const supabase = await createClient();
 
   let openingPaise = 0;
@@ -38,8 +41,8 @@ export async function createAccountAction(
   }
 
   const { error } = await supabase.from("accounts").insert({
-    workspace_id: ctx.workspace!.id,
-    owner_id: ctx.user.id,
+    workspace_id: workspaceId,
+    owner_id: userId,
     account_kind: parsed.data.accountKind,
     account_name: parsed.data.accountName,
     bank_name: parsed.data.accountKind === "cash" ? "Cash" : parsed.data.bankName,
@@ -141,7 +144,7 @@ export async function createTransactionAction(
     };
   }
 
-  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const { userId, workspaceId } = await getFastActionContext();
   const supabase = await createClient();
 
   let amountPaise = 0;
@@ -166,8 +169,8 @@ export async function createTransactionAction(
   }
 
   const { error } = await supabase.rpc("create_transaction_atomic", {
-    p_workspace_id: ctx.workspace!.id,
-    p_actual_payer_id: ctx.user.id,
+    p_workspace_id: workspaceId,
+    p_actual_payer_id: userId,
     p_account_id: parsed.data.accountId,
     p_destination_account_id: parsed.data.destinationAccountId || null,
     p_payment_channel: parsed.data.paymentChannel,
@@ -489,14 +492,14 @@ export async function recordLoanRepaymentAction(
 export async function deleteAccountAction(
   accountId: string
 ): Promise<ActionResult> {
-  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const { userId, workspaceId } = await getFastActionContext();
   const supabase = await createClient();
 
   const { data: acc, error: fetchErr } = await supabase
     .from("accounts")
     .select("id, account_name, owner_id")
     .eq("id", accountId)
-    .eq("owner_id", ctx.user.id)
+    .eq("owner_id", userId)
     .single();
 
   if (fetchErr || !acc) {
@@ -507,7 +510,7 @@ export async function deleteAccountAction(
     .from("accounts")
     .delete()
     .eq("id", accountId)
-    .eq("owner_id", ctx.user.id);
+    .eq("owner_id", userId);
 
   if (error) {
     if (error.code === "23503") {
@@ -521,8 +524,8 @@ export async function deleteAccountAction(
   }
 
   await supabase.from("audit_logs").insert({
-    workspace_id: ctx.workspace!.id,
-    actor_id: ctx.user.id,
+    workspace_id: workspaceId,
+    actor_id: userId,
     action: "account.deleted",
     entity_type: "account",
     entity_id: accountId,

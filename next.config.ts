@@ -1,13 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  ...(process.env.VERCEL
-    ? {}
-    : {
-        experimental: {
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
+    ...(process.env.VERCEL
+      ? {}
+      : {
           turbopackPluginRuntimeStrategy: "forceWorkerThreads",
-        },
-      }),
+        }),
+  },
   turbopack: {
     root: __dirname,
     rules: {

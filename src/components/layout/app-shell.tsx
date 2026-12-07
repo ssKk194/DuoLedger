@@ -214,6 +214,14 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {pendingHref && (
+          <div
+            aria-hidden="true"
+            className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-slate-200/50 dark:bg-slate-800/50"
+          >
+            <div className="h-full w-1/2 animate-pulse rounded-full bg-slate-900 dark:bg-slate-100" />
+          </div>
+        )}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-6 lg:h-16 dark:border-slate-800/80 dark:bg-slate-950/80">
           <div className="flex items-center gap-3">
             <button
@@ -240,23 +248,14 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-8">
-          <div key={pathname} className="mx-auto max-w-6xl animate-tab-enter">
-            {pendingHref ? (
-              <div className="space-y-6 animate-pulse">
-                <div className="h-20 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950" />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      className="h-28 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950"
-                    />
-                  ))}
-                </div>
-                <div className="h-64 rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950" />
-              </div>
-            ) : (
-              children
+          <div
+            key={pathname}
+            className={cn(
+              "mx-auto max-w-6xl animate-tab-enter transition-opacity duration-150",
+              pendingHref && "opacity-75"
             )}
+          >
+            {children}
           </div>
         </main>
 
