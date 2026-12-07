@@ -53,7 +53,6 @@ interface SettingsClientProps {
     | null;
   partner: Database["public"]["Tables"]["profiles"]["Row"] | null;
   pendingInvitations: Database["public"]["Tables"]["workspace_invitations"]["Row"][];
-  auditLogs: Database["public"]["Tables"]["audit_logs"]["Row"][];
   appUrl: string;
 }
 
@@ -65,7 +64,6 @@ export function SettingsClient({
   privatePreferences,
   partner,
   pendingInvitations,
-  auditLogs,
   appUrl,
 }: SettingsClientProps) {
   const [profileMsg, setProfileMsg] = useState<{
@@ -434,7 +432,7 @@ export function SettingsClient({
             Security &amp; Session Management
           </CardTitle>
           <CardDescription>
-            Manage active sessions and review recent security events.
+            Manage active sessions across your devices.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -451,31 +449,6 @@ export function SettingsClient({
                 Sign out from all devices
               </Button>
             </form>
-          </div>
-
-          <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Recent Audit Log
-            </p>
-            {auditLogs.length === 0 ? (
-              <p className="text-sm text-slate-500">No audit events yet.</p>
-            ) : (
-              <ul className="space-y-2 text-xs">
-                {auditLogs.map((log) => (
-                  <li
-                    key={log.id}
-                    className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900"
-                  >
-                    <span className="font-mono text-slate-700 dark:text-slate-300">
-                      {log.action}
-                    </span>
-                    <span className="text-slate-500">
-                      {formatDateTimeIST(log.created_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         </CardContent>
       </Card>
