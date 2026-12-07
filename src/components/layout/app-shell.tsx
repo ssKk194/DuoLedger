@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -10,10 +10,6 @@ import {
   LogOut,
   Users,
   Lock,
-  LayoutDashboard,
-  ArrowLeftRight,
-  Landmark,
-  MoreHorizontal,
 } from "lucide-react";
 import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -40,6 +36,7 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const mobileTabRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
 
   useEffect(() => {
     setPendingHref(null);
@@ -53,22 +50,16 @@ export function AppShell({
         effectivePath.startsWith(`${item.href}/`)
     ) ?? NAV_ITEMS[0];
 
-  const mobileTabs = [
-    { title: "Home", href: "/dashboard", icon: LayoutDashboard },
-    { title: "Txns", href: "/transactions", icon: ArrowLeftRight },
-    { title: "Shared", href: "/shared-ledger", icon: Users },
-    { title: "Accounts", href: "/accounts", icon: Landmark },
-  ];
-
-  const matchedTabIndex = mobileTabs.findIndex(
-    (t) => effectivePath === t.href || effectivePath.startsWith(`${t.href}/`)
-  );
-  // Index 4 highlights "More" when drawer is open or user is on another module
-  const activeTabIndex = mobileOpen
-    ? 4
-    : matchedTabIndex >= 0
-      ? matchedTabIndex
-      : 4;
+  useEffect(() => {
+    const activeEl = mobileTabRefs.current[activeItem.href];
+    if (activeEl) {
+      activeEl.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  }, [activeItem.href]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white dark:bg-slate-950">
@@ -249,70 +240,48 @@ export function AppShell({
           </div>
         </main>
 
-        {/* Floating Apple Liquid Glass Bottom Navigation Bar (Mobile / Tablet) */}
+        {/* Floating Apple Liquid Glass Scrollable Dock (All 12 Options on Phone/Tablet; hidden on Laptop/Desktop lg+) */}
         <nav
-          aria-label="Mobile quick navigation"
+          aria-label="Mobile navigation dock"
           className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
         >
-          <div className="pointer-events-auto relative mx-auto max-w-md overflow-hidden rounded-2xl border border-white/70 bg-white/70 p-1.5 shadow-[0_10px_36px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl saturate-150 dark:border-white/15 dark:bg-slate-900/75 dark:shadow-[0_10px_36px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.12)]">
-            {/* Sliding Liquid Glass Pill */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/5)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              style={{ transform: `translateX(${activeTabIndex * 100}%)` }}
-            >
-              <div className="h-full w-full rounded-xl bg-white/90 shadow-[0_2px_10px_rgba(15,23,42,0.1),inset_0_1px_1px_rgba(255,255,255,1)] ring-1 ring-slate-900/5 dark:bg-white/15 dark:shadow-[0_2px_10px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] dark:ring-white/15" />
-            </div>
-
-            <div className="relative z-10 grid h-13 grid-cols-5 items-center">
-              {mobileTabs.map((tab, idx) => {
-                const Icon = tab.icon;
-                const isTabActive = activeTabIndex === idx;
+          <div className="pointer-events-auto mx-auto max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white/70 p-1.5 shadow-[0_10px_36px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl saturate-150 dark:border-white/15 dark:bg-slate-900/75 dark:shadow-[0_10px_36px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto scroll-smooth">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isTabActive =
+                  effectivePath === item.href ||
+                  effectivePath.startsWith(`${item.href}/`);
                 return (
                   <Link
-                    key={tab.href}
-                    href={tab.href}
+                    key={item.href}
+                    ref={(el) => {
+                      mobileTabRefs.current[item.href] = el;
+                    }}
+                    href={item.href}
                     prefetch={true}
                     onClick={() => {
-                      if (tab.href !== pathname) {
-                        setPendingHref(tab.href);
+                      if (item.href !== pathname) {
+                        setPendingHref(item.href);
                       }
                     }}
                     className={cn(
-                      "flex h-full touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-transform duration-200 active:scale-95",
+                      "flex min-w-[74px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 text-[11px] font-medium transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95",
                       isTabActive
-                        ? "text-slate-950 dark:text-white"
-                        : "text-slate-500 dark:text-slate-400"
+                        ? "bg-white/95 text-slate-950 shadow-[0_2px_10px_rgba(15,23,42,0.1),inset_0_1px_1px_rgba(255,255,255,1)] ring-1 ring-slate-900/5 dark:bg-white/15 dark:text-white dark:shadow-[0_2px_10px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] dark:ring-white/15"
+                        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                     )}
                   >
                     <Icon
                       className={cn(
-                        "h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "h-4 w-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
                         isTabActive && "scale-110"
                       )}
                     />
-                    <span>{tab.title}</span>
+                    <span className="max-w-[70px] truncate">{item.title}</span>
                   </Link>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                className={cn(
-                  "flex h-full touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-transform duration-200 active:scale-95",
-                  activeTabIndex === 4
-                    ? "text-slate-950 dark:text-white"
-                    : "text-slate-500 dark:text-slate-400"
-                )}
-              >
-                <MoreHorizontal
-                  className={cn(
-                    "h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                    activeTabIndex === 4 && "scale-110"
-                  )}
-                />
-                <span>More</span>
-              </button>
             </div>
           </div>
         </nav>
