@@ -227,8 +227,8 @@ export function SharedLedgerClient({
               {netBalancePaise === 0
                 ? "All settled (₹0.00)"
                 : netBalancePaise > 0
-                  ? `${partnerName} owes you ${formatPaiseToINR(netBalancePaise)}`
-                  : `You owe ${partnerName} ${formatPaiseToINR(Math.abs(netBalancePaise))}`}
+                  ? `${partnerName} has to pay you ${formatPaiseToINR(netBalancePaise)}`
+                  : `You have to pay ${partnerName} ${formatPaiseToINR(Math.abs(netBalancePaise))}`}
             </p>
             <p className="text-xs text-slate-500">
               Calculated from approved shared expenses and settlements only.
@@ -377,9 +377,9 @@ export function SharedLedgerClient({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Add Shared Expense / Owe</CardTitle>
+            <CardTitle>Add Shared Expense</CardTitle>
             <CardDescription>
-              Choose who paid, or select &quot;No account deduction&quot; / Partner paid so your own balance never goes negative.
+              Choose who paid, or select &quot;Do not deduct from any account&quot; so your own balance never goes negative.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -398,7 +398,7 @@ export function SharedLedgerClient({
                     You ({currentUserName}) paid
                   </option>
                   <option value={partnerId}>
-                    {partnerName} paid (Record what you owe)
+                    {partnerName} paid
                   </option>
                 </select>
               </div>
@@ -425,8 +425,8 @@ export function SharedLedgerClient({
                     <option value="percentage">Percentage (%)</option>
                     <option value="full_other">
                       {isSelfPayer
-                        ? `100% ${partnerName} owes You`
-                        : `100% You owe ${partnerName}`}
+                        ? `100% ${partnerName} has to pay you`
+                        : `100% You have to pay ${partnerName}`}
                     </option>
                     <option value="full_self">
                       {isSelfPayer
@@ -441,8 +441,8 @@ export function SharedLedgerClient({
                 <div className="space-y-1.5">
                   <Label htmlFor="payerExactInr">
                     {isSelfPayer
-                      ? `Your share (₹) — ${partnerName} covers the rest`
-                      : `${partnerName}'s share (₹) — you owe the rest`}
+                      ? `Your share (₹) — ${partnerName} pays the rest`
+                      : `${partnerName}'s share (₹) — you pay the rest`}
                   </Label>
                   <Input
                     id="payerExactInr"
@@ -456,8 +456,8 @@ export function SharedLedgerClient({
                 <div className="space-y-1.5">
                   <Label htmlFor="payerPercentage">
                     {isSelfPayer
-                      ? `Your percentage (%) — ${partnerName} covers the rest`
-                      : `${partnerName}'s percentage (%) — you owe the rest`}
+                      ? `Your percentage (%) — ${partnerName} pays the rest`
+                      : `${partnerName}'s percentage (%) — you pay the rest`}
                   </Label>
                   <Input
                     id="payerPercentage"
@@ -479,7 +479,7 @@ export function SharedLedgerClient({
                       className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                     >
                       <option value="">
-                        No account deduction (Owe / Track only)
+                        Do not deduct from any account
                       </option>
                       {accounts.map((a) => (
                         <option key={a.id} value={a.id}>

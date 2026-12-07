@@ -431,8 +431,8 @@ export function DashboardClient({
                 {netSharedPaise === 0
                   ? "All settled"
                   : netSharedPaise > 0
-                    ? `${partnerDisplayName} owes you`
-                    : `You owe ${partnerDisplayName}`}
+                    ? `To receive from ${partnerDisplayName}`
+                    : `To pay to ${partnerDisplayName}`}
               </p>
             </CardContent>
           </Card>
