@@ -98,7 +98,7 @@ export function BiometricLockGate({
             DuoLedger Locked
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Verify with Face ID, Touch ID, or Fingerprint to continue as{" "}
+            Verify with Fingerprint, Face ID, Touch ID, or Windows Hello to continue as{" "}
             <span className="font-medium text-slate-700 dark:text-slate-200">
               {userDisplayName}
             </span>
