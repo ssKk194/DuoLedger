@@ -1,5 +1,5 @@
 -- Temporary universal "Clear All Financial Data" RPC for testing/resetting a workspace.
--- Preserves user profiles, workspace, and workspace_members; clears all financial records in the workspace.
+-- Preserves user profiles, workspace, and workspace_members; safely skips tables from unapplied migrations.
 
 create or replace function public.clear_workspace_financial_data(p_workspace_id uuid)
 returns void
@@ -9,6 +9,7 @@ set search_path = public
 as $$
 declare
   v_user_id uuid;
+  v_tbl text;
 begin
   v_user_id := auth.uid();
   if v_user_id is null then
@@ -19,25 +20,34 @@ begin
     raise exception 'Only the workspace owner can clear all workspace data';
   end if;
 
-  delete from public.import_review_items where workspace_id = p_workspace_id;
-  delete from public.statement_imports where workspace_id = p_workspace_id;
-  delete from public.attachments where workspace_id = p_workspace_id;
-  delete from public.train_tickets where workspace_id = p_workspace_id;
-  delete from public.orders where workspace_id = p_workspace_id;
-  delete from public.recurring_payment_logs where recurring_id in (
-    select id from public.recurring_payments where workspace_id = p_workspace_id
-  );
-  delete from public.recurring_payments where workspace_id = p_workspace_id;
-  delete from public.parental_funding_deposits where workspace_id = p_workspace_id;
-  delete from public.parental_allowances where workspace_id = p_workspace_id;
-  delete from public.budgets where workspace_id = p_workspace_id;
-  delete from public.loan_repayments where loan_id in (
-    select id from public.loans where workspace_id = p_workspace_id
-  );
-  delete from public.loans where workspace_id = p_workspace_id;
-  delete from public.transactions where workspace_id = p_workspace_id;
-  delete from public.debit_cards where workspace_id = p_workspace_id;
-  delete from public.accounts where workspace_id = p_workspace_id;
+  if to_regclass('public.recurring_payment_logs') is not null and to_regclass('public.recurring_payments') is not null then
+    execute 'delete from public.recurring_payment_logs where recurring_id in (select id from public.recurring_payments where workspace_id = $1)' using p_workspace_id;
+  end if;
+
+  if to_regclass('public.loan_repayments') is not null and to_regclass('public.loans') is not null then
+    execute 'delete from public.loan_repayments where loan_id in (select id from public.loans where workspace_id = $1)' using p_workspace_id;
+  end if;
+
+  foreach v_tbl in array array[
+    'import_review_items',
+    'statement_imports',
+    'attachments',
+    'train_tickets',
+    'orders',
+    'recurring_payments',
+    'parental_funding_deposits',
+    'parental_allowances',
+    'budgets',
+    'loans',
+    'transactions',
+    'debit_cards',
+    'accounts'
+  ]
+  loop
+    if to_regclass('public.' || v_tbl) is not null then
+      execute format('delete from public.%I where workspace_id = $1', v_tbl) using p_workspace_id;
+    end if;
+  end loop;
 
   insert into public.audit_logs (workspace_id, actor_id, action, entity_type, entity_id, visibility, metadata)
   values (
