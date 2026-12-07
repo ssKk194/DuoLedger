@@ -247,3 +247,23 @@ export async function updateProfileAndPreferencesAction(
   revalidatePath("/dashboard");
   return { ok: true, message: "Profile and privacy settings saved." };
 }
+
+export async function clearWorkspaceFinancialDataAction(
+  workspaceId: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("clear_workspace_financial_data", {
+    p_workspace_id: workspaceId,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message:
+      "All financial records in this workspace have been cleared. Accounts, profiles, and workspace membership were preserved.",
+  };
+}

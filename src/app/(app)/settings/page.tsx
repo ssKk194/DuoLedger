@@ -24,6 +24,7 @@ export default async function SettingsPage() {
     <SettingsClient
       workspaceId={ctx.workspace!.id}
       workspaceName={ctx.workspace!.name}
+      isOwner={ctx.membership?.role === "owner"}
       profile={ctx.profile}
       privatePreferences={ctx.privatePreferences}
       partner={ctx.partner}

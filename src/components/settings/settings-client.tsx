@@ -21,6 +21,7 @@ import {
   updateProfileAndPreferencesAction,
   invitePartnerAction,
   revokeInviteAction,
+  clearWorkspaceFinancialDataAction,
 } from "@/app/actions/workspace";
 import { signOutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ type InviteFormValues = z.infer<typeof invitePartnerSchema>;
 interface SettingsClientProps {
   workspaceId: string;
   workspaceName: string;
+  isOwner: boolean;
   profile: Database["public"]["Tables"]["profiles"]["Row"];
   privatePreferences:
     | Database["public"]["Tables"]["user_private_preferences"]["Row"]
@@ -58,6 +60,7 @@ interface SettingsClientProps {
 export function SettingsClient({
   workspaceId,
   workspaceName,
+  isOwner,
   profile,
   privatePreferences,
   partner,
@@ -75,6 +78,12 @@ export function SettingsClient({
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [clearConfirmText, setClearConfirmText] = useState("");
+  const [clearingData, setClearingData] = useState(false);
+  const [clearMsg, setClearMsg] = useState<{
+    type: "success" | "destructive";
+    text: string;
+  } | null>(null);
 
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(updateProfileSchema),
@@ -139,6 +148,33 @@ export function SettingsClient({
     await navigator.clipboard.writeText(url);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  async function handleClearAllData() {
+    if (clearConfirmText.trim() !== "CLEAR ALL") {
+      setClearMsg({
+        type: "destructive",
+        text: 'Type "CLEAR ALL" to confirm.',
+      });
+      return;
+    }
+    if (
+      !window.confirm(
+        "Permanently delete ALL accounts, transactions, shared splits, loans, budgets, subscriptions, orders, tickets, and imports in this workspace?"
+      )
+    ) {
+      return;
+    }
+    setClearMsg(null);
+    setClearingData(true);
+    const res = await clearWorkspaceFinancialDataAction(workspaceId);
+    setClearingData(false);
+    if (res.ok) {
+      setClearConfirmText("");
+      setClearMsg({ type: "success", text: res.message ?? "All data cleared." });
+    } else {
+      setClearMsg({ type: "destructive", text: res.error });
+    }
   }
 
   return (
@@ -443,6 +479,41 @@ export function SettingsClient({
           </div>
         </CardContent>
       </Card>
+
+      {/* Temporary Universal Clear Data (Owner Only) */}
+      {isOwner && (
+        <Card className="border-rose-200 dark:border-rose-900/60">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
+              <Trash2 className="h-4 w-4" />
+              Temporary Reset — Clear All Financial Data
+            </CardTitle>
+            <CardDescription>
+              Clears all accounts, transactions, shared splits, loans, budgets, subscriptions, orders, train tickets, and imports in this workspace. User logins and workspace membership are preserved.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {clearMsg && <Alert variant={clearMsg.type}>{clearMsg.text}</Alert>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                placeholder='Type "CLEAR ALL" to confirm'
+                value={clearConfirmText}
+                onChange={(e) => setClearConfirmText(e.target.value)}
+              />
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={clearingData || clearConfirmText.trim() !== "CLEAR ALL"}
+                onClick={handleClearAllData}
+                className="shrink-0"
+              >
+                {clearingData && <Loader2 className="h-4 w-4 animate-spin" />}
+                Clear All Data
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

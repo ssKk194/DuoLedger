@@ -965,6 +965,12 @@ export interface Database {
         };
         Returns: string;
       };
+      clear_workspace_financial_data: {
+        Args: {
+          p_workspace_id: string;
+        };
+        Returns: undefined;
+      };
       record_loan_repayment_atomic: {
         Args: {
           p_loan_id: string;
