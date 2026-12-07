@@ -975,6 +975,12 @@ export interface Database {
         };
         Returns: undefined;
       };
+      delete_personal_transaction_atomic: {
+        Args: {
+          p_transaction_id: string;
+        };
+        Returns: undefined;
+      };
       record_loan_repayment_atomic: {
         Args: {
           p_loan_id: string;

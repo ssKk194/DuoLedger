@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   Clock,
   Trash2,
+  Lock,
 } from "lucide-react";
 import {
   createSharedExpenseSchema,
@@ -24,7 +25,7 @@ import {
   reviewSharedTransactionDeleteAction,
 } from "@/app/actions/ledger";
 import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
-import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
+import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -681,19 +682,24 @@ export function SharedLedgerClient({
                       <span className="font-semibold tabular-nums">
                         {formatPaiseToINR(tx.amount_paise)}
                       </span>
-                      {!tx.delete_requested_by ? (
+                      {tx.delete_requested_by ? (
+                        <Badge variant="warning">Delete pending</Badge>
+                      ) : isWithinTwoDays(tx.created_at) ? (
                         <Button
                           size="sm"
                           variant="ghost"
                           disabled={reviewingId === tx.id}
                           onClick={() => handleRequestDelete(tx)}
                           className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
-                          title="Delete shared entry"
+                          title="Delete shared entry (within 48 hours)"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       ) : (
-                        <Badge variant="warning">Delete pending</Badge>
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Locked
+                        </Badge>
                       )}
                     </div>
                   </div>

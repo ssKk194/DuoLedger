@@ -63,3 +63,18 @@ export function formatDateTimeIST(date: Date | string): string {
     hour12: true,
   });
 }
+
+export const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * Returns true if the record was created within the last 48 hours (2 days).
+ * Records older than 48 hours are locked from deletion (ERP-style audit safety).
+ */
+export function isWithinTwoDays(createdAt: Date | string): boolean {
+  const createdMs =
+    typeof createdAt === "string"
+      ? new Date(createdAt).getTime()
+      : createdAt.getTime();
+  if (Number.isNaN(createdMs)) return false;
+  return Date.now() - createdMs <= TWO_DAYS_MS;
+}

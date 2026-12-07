@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Loader2, Lock, Users, Paperclip, FileDown } from "lucide-react";
+import { Plus, Loader2, Lock, Users, Paperclip, FileDown, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createTransactionSchema } from "@/lib/validators/ledger";
-import { createTransactionAction } from "@/app/actions/ledger";
-import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
+import {
+  createTransactionAction,
+  deleteTransactionAction,
+} from "@/app/actions/ledger";
+import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +48,7 @@ export function TransactionsClient({
   const [filterType, setFilterType] = useState<string>("all");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()
@@ -134,6 +138,25 @@ export function TransactionsClient({
       return;
     }
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function handleDeleteTransaction(tx: TransactionRow) {
+    if (
+      !window.confirm(
+        `Delete recent transaction "${tx.description}" (${formatPaiseToINR(tx.amount_paise)})?`
+      )
+    ) {
+      return;
+    }
+    setMsg(null);
+    setDeletingId(tx.id);
+    const res = await deleteTransactionAction(tx.id);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Transaction deleted." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setDeletingId(null);
   }
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -347,7 +370,7 @@ export function TransactionsClient({
           <div>
             <CardTitle>Transaction History</CardTitle>
             <CardDescription>
-              Private transactions are visible only to you.
+              Private transactions are visible only to you. Recent entries can be deleted within 48 hours; older entries are locked.
             </CardDescription>
           </div>
           <select
@@ -381,6 +404,7 @@ export function TransactionsClient({
                     <th className="pb-2 font-medium">Type</th>
                     <th className="pb-2 font-medium">Visibility</th>
                     <th className="pb-2 text-right font-medium">Amount</th>
+                    <th className="pb-2 text-right font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -392,6 +416,14 @@ export function TransactionsClient({
                       tx.transaction_type === "income" ||
                       tx.transaction_type === "refund" ||
                       tx.transaction_type === "reimbursement";
+                    const isSharedType =
+                      tx.transaction_type === "shared_expense" ||
+                      tx.transaction_type === "settlement" ||
+                      tx.transaction_type === "reimbursement";
+                    const canDelete =
+                      tx.created_by === currentUserId &&
+                      !isSharedType &&
+                      isWithinTwoDays(tx.created_at);
                     return (
                       <tr key={tx.id}>
                         <td className="py-3 pr-3 whitespace-nowrap text-xs text-slate-500">
@@ -453,6 +485,30 @@ export function TransactionsClient({
                         >
                           {isPositive ? "+" : ""}
                           {formatPaiseToINR(tx.amount_paise)}
+                        </td>
+                        <td className="py-3 pl-3 text-right">
+                          {canDelete ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={deletingId === tx.id}
+                              onClick={() => handleDeleteTransaction(tx)}
+                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                              title="Delete recent transaction (within 48 hours)"
+                            >
+                              {deletingId === tx.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          ) : (
+                            <Badge variant="secondary" className="gap-1">
+                              <Lock className="h-3 w-3" />
+                              {isSharedType ? "Shared" : "Locked"}
+                            </Badge>
+                          )}
                         </td>
                       </tr>
                     );

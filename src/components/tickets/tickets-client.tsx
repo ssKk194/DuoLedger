@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { TrainFront, FileUp, FileDown, Loader2 } from "lucide-react";
+import { TrainFront, FileUp, FileDown, Loader2, Trash2, Lock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createTrainTicketSchema } from "@/lib/validators/modules";
 import {
   createTrainTicketAction,
   extractTrainTicketPdfAction,
+  deleteTrainTicketAction,
 } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateIST } from "@/lib/format";
+import { formatPaiseToINR, formatDateIST, isWithinTwoDays } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,6 +37,7 @@ export function TicketsClient({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [extracting, setExtracting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -144,6 +146,16 @@ export function TicketsClient({
       return;
     }
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function handleDeleteTicket(id: string, routeLabel: string) {
+    if (!window.confirm(`Delete recent train ticket "${routeLabel}"?`)) return;
+    setMsg(null);
+    setDeletingId(id);
+    const res = await deleteTrainTicketAction(id);
+    if (res.ok) setMsg({ type: "success", text: res.message ?? "Deleted." });
+    else setMsg({ type: "destructive", text: res.error });
+    setDeletingId(null);
   }
 
   return (
@@ -279,7 +291,7 @@ export function TicketsClient({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 sm:gap-3">
                   <span className="font-semibold tabular-nums">{formatPaiseToINR(t.fare_paise)}</span>
                   {t.attachment_path && (
                     <Button
@@ -290,6 +302,26 @@ export function TicketsClient({
                       <FileDown className="h-3.5 w-3.5" />
                       Ticket
                     </Button>
+                  )}
+                  {isWithinTwoDays(t.created_at) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={deletingId === t.id}
+                      onClick={() =>
+                        handleDeleteTicket(t.id, `${t.from_station} → ${t.to_station}`)
+                      }
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                      title="Delete recent ticket (within 48 hours)"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : (
+                    <Badge variant="secondary" className="gap-1">
+                      <Lock className="h-3 w-3" />
+                      Locked
+                    </Badge>
                   )}
                 </div>
               </CardContent>

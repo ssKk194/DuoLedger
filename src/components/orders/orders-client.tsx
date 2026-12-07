@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ShoppingBag, Search, Loader2 } from "lucide-react";
+import { ShoppingBag, Search, Loader2, Trash2, Lock } from "lucide-react";
 import { createOrderSchema } from "@/lib/validators/modules";
-import { createOrderAction } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
+import { createOrderAction, deleteOrderAction } from "@/app/actions/modules";
+import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +28,7 @@ export function OrdersClient({
 }) {
   const [msg, setMsg] = useState<{ type: "success" | "destructive"; text: string } | null>(null);
   const [search, setSearch] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()
@@ -57,6 +58,16 @@ export function OrdersClient({
       setMsg({ type: "success", text: res.message ?? "Order saved." });
       form.reset({ ...form.getValues(), merchant: "", itemsText: "", totalInr: "", note: "" });
     } else setMsg({ type: "destructive", text: res.error });
+  }
+
+  async function handleDeleteOrder(id: string, merchant: string) {
+    if (!window.confirm(`Delete recent order "${merchant}"?`)) return;
+    setMsg(null);
+    setDeletingId(id);
+    const res = await deleteOrderAction(id);
+    if (res.ok) setMsg({ type: "success", text: res.message ?? "Deleted." });
+    else setMsg({ type: "destructive", text: res.error });
+    setDeletingId(null);
   }
 
   const filtered = orders.filter((o) => {
@@ -186,9 +197,29 @@ export function OrdersClient({
                       <span className="font-semibold">{o.merchant}</span>
                       <Badge variant="secondary">{o.order_category.replace("_", " ")}</Badge>
                     </div>
-                    <span className="font-semibold tabular-nums">
-                      {formatPaiseToINR(o.total_paise)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold tabular-nums">
+                        {formatPaiseToINR(o.total_paise)}
+                      </span>
+                      {isWithinTwoDays(o.created_at) ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={deletingId === o.id}
+                          onClick={() => handleDeleteOrder(o.id, o.merchant)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                          title="Delete recent order (within 48 hours)"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Locked
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     {formatDateTimeIST(o.order_date)}

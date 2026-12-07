@@ -5,6 +5,7 @@ import { extractText } from "unpdf";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/workspace/get-context";
 import { rupeesToPaise } from "@/lib/ledger/math";
+import { isWithinTwoDays } from "@/lib/format";
 import {
   parseTrainTicketPdfText,
   type ExtractedTrainTicket,
@@ -397,4 +398,72 @@ export async function extractTrainTicketPdfAction(
           : "Could not extract text from PDF.",
     };
   }
+}
+
+export async function deleteOrderAction(orderId: string): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  const { data: order, error: fetchErr } = await supabase
+    .from("orders")
+    .select("id, created_at, created_by")
+    .eq("id", orderId)
+    .eq("created_by", ctx.user.id)
+    .single();
+
+  if (fetchErr || !order) {
+    return { ok: false, error: "Order not found." };
+  }
+
+  if (!isWithinTwoDays(order.created_at)) {
+    return {
+      ok: false,
+      error: "Orders older than 2 days (48 hours) are locked and cannot be deleted.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("orders")
+    .delete()
+    .eq("id", orderId)
+    .eq("created_by", ctx.user.id);
+
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/orders");
+  return { ok: true, message: "Recent order deleted." };
+}
+
+export async function deleteTrainTicketAction(
+  ticketId: string
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const supabase = await createClient();
+
+  const { data: ticket, error: fetchErr } = await supabase
+    .from("train_tickets")
+    .select("id, created_at, created_by")
+    .eq("id", ticketId)
+    .eq("created_by", ctx.user.id)
+    .single();
+
+  if (fetchErr || !ticket) {
+    return { ok: false, error: "Train ticket not found." };
+  }
+
+  if (!isWithinTwoDays(ticket.created_at)) {
+    return {
+      ok: false,
+      error: "Tickets older than 2 days (48 hours) are locked and cannot be deleted.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("train_tickets")
+    .delete()
+    .eq("id", ticketId)
+    .eq("created_by", ctx.user.id);
+
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/train-tickets");
+  return { ok: true, message: "Recent train ticket deleted." };
 }

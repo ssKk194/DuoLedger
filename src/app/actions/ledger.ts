@@ -618,3 +618,21 @@ export async function reviewSharedTransactionDeleteAction(
         : "Delete request rejected. Entry kept in shared ledger.",
   };
 }
+
+export async function deleteTransactionAction(
+  transactionId: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_personal_transaction_atomic", {
+    p_transaction_id: transactionId,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Recent transaction deleted." };
+}
