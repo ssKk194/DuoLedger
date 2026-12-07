@@ -11,6 +11,7 @@ export default async function AuthenticatedAppLayout({
   return (
     <AppShell
       workspaceName={ctx.workspace?.name ?? "DuoLedger"}
+      userId={ctx.user.id}
       userDisplayName={ctx.profile.display_name || ctx.user.email}
       userEmail={ctx.user.email}
       partnerDisplayName={ctx.partner?.display_name ?? null}

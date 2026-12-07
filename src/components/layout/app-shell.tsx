@@ -17,9 +17,11 @@ import { signOutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RealtimeSyncStatus } from "@/components/layout/realtime-sync";
+import { BiometricLockGate } from "@/components/security/biometric-lock-gate";
 
 interface AppShellProps {
   workspaceName: string;
+  userId: string;
   userDisplayName: string;
   userEmail: string;
   partnerDisplayName: string | null;
@@ -28,6 +30,7 @@ interface AppShellProps {
 
 export function AppShell({
   workspaceName,
+  userId,
   userDisplayName,
   userEmail,
   partnerDisplayName,
@@ -194,6 +197,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+      <BiometricLockGate userId={userId} userDisplayName={userDisplayName} />
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>

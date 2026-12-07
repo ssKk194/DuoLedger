@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -12,7 +12,14 @@ import {
   ShieldAlert,
   LogOut,
   Lock,
+  Fingerprint,
 } from "lucide-react";
+import {
+  isPlatformBiometricAvailable,
+  getBiometricConfig,
+  enrollBiometricLock,
+  disableBiometricLock,
+} from "@/lib/security/biometric-lock";
 import {
   updateProfileSchema,
   invitePartnerSchema,
@@ -82,6 +89,18 @@ export function SettingsClient({
     type: "success" | "destructive";
     text: string;
   } | null>(null);
+  const [bioSupported, setBioSupported] = useState<boolean>(false);
+  const [bioEnabled, setBioEnabled] = useState<boolean>(false);
+  const [bioBusy, setBioBusy] = useState<boolean>(false);
+  const [bioMsg, setBioMsg] = useState<{
+    type: "success" | "destructive";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    isPlatformBiometricAvailable().then(setBioSupported);
+    setBioEnabled(Boolean(getBiometricConfig(profile.id)));
+  }, [profile.id]);
 
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(updateProfileSchema),
@@ -146,6 +165,36 @@ export function SettingsClient({
     await navigator.clipboard.writeText(url);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  async function handleEnableBiometric() {
+    setBioMsg(null);
+    setBioBusy(true);
+    const res = await enrollBiometricLock({
+      userId: profile.id,
+      userEmail: profile.email,
+      displayName: profile.display_name,
+    });
+    setBioBusy(false);
+    if (res.ok) {
+      window.sessionStorage.setItem(`duoledger_bio_unlocked_${profile.id}`, "1");
+      setBioEnabled(true);
+      setBioMsg({
+        type: "success",
+        text: "Biometric lock enabled on this device.",
+      });
+    } else {
+      setBioMsg({ type: "destructive", text: res.error });
+    }
+  }
+
+  function handleDisableBiometric() {
+    disableBiometricLock(profile.id);
+    setBioEnabled(false);
+    setBioMsg({
+      type: "success",
+      text: "Biometric lock disabled on this device.",
+    });
   }
 
   async function handleClearAllData() {
@@ -425,6 +474,63 @@ export function SettingsClient({
       </Card>
 
       {/* Session & Security Controls */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Fingerprint className="h-4 w-4 text-slate-700 dark:text-slate-300" />
+            Biometric App Lock (Face ID / Touch ID / Fingerprint)
+          </CardTitle>
+          <CardDescription>
+            Lock DuoLedger on this device when opened or after 5 minutes of inactivity. Works on both phone and laptop over HTTPS or localhost.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {bioMsg && <Alert variant={bioMsg.type}>{bioMsg.text}</Alert>}
+          {!bioSupported ? (
+            <p className="text-xs text-slate-500">
+              Platform biometrics are unavailable on this browser or non-HTTPS origin.
+            </p>
+          ) : bioEnabled ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="shared">Enabled on this device</Badge>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  window.dispatchEvent(new Event("duoledger:lock-now"))
+                }
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Lock Now
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={handleDisableBiometric}
+              >
+                Disable
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={bioBusy}
+              onClick={handleEnableBiometric}
+            >
+              {bioBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Fingerprint className="h-4 w-4" />
+              )}
+              Enable Biometric Lock
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
