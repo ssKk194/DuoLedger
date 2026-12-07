@@ -235,12 +235,22 @@ export async function createSharedExpenseAction(
     return { ok: false, error: "Amount must be greater than ₹0.00" };
   }
 
+  const payerId = parsed.data.actualPayerId;
+  if (payerId !== ctx.user.id && payerId !== ctx.partner.id) {
+    return { ok: false, error: "Invalid payer selected." };
+  }
+
+  const otherId = payerId === ctx.user.id ? ctx.partner.id : ctx.user.id;
+  // Never deduct the logged-in user's bank account if the partner paid
+  const effectiveAccountId =
+    payerId === ctx.user.id ? parsed.data.accountId || null : null;
+
   let splits;
   try {
     splits = computeTwoPersonSplits({
       totalAmountPaise: amountPaise,
-      payerId: ctx.user.id,
-      partnerId: ctx.partner.id,
+      payerId,
+      partnerId: otherId,
       mode: parsed.data.splitMode,
       payerExactPaise: parsed.data.payerExactInr
         ? rupeesToPaise(parsed.data.payerExactInr)
@@ -256,8 +266,8 @@ export async function createSharedExpenseAction(
   const supabase = await createClient();
   const { error } = await supabase.rpc("create_transaction_atomic", {
     p_workspace_id: ctx.workspace!.id,
-    p_actual_payer_id: ctx.user.id,
-    p_account_id: parsed.data.accountId,
+    p_actual_payer_id: payerId,
+    p_account_id: effectiveAccountId,
     p_destination_account_id: null,
     p_payment_channel: parsed.data.paymentChannel,
     p_transaction_type: "shared_expense",

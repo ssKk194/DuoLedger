@@ -68,7 +68,8 @@ export const createTransactionSchema = z.object({
 });
 
 export const createSharedExpenseSchema = z.object({
-  accountId: z.string().uuid("Select the account used to pay"),
+  actualPayerId: z.string().uuid("Select who paid"),
+  accountId: z.string().uuid().optional().or(z.literal("")),
   paymentChannel: z.enum([
     "upi",
     "phonepe",

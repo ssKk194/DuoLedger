@@ -81,6 +81,7 @@ export function SharedLedgerClient({
   const expenseForm = useForm<SharedExpenseInput>({
     resolver: zodResolver(createSharedExpenseSchema),
     defaultValues: {
+      actualPayerId: currentUserId,
       accountId: accounts[0]?.id ?? "",
       paymentChannel: "upi",
       amountInr: "",
@@ -108,6 +109,8 @@ export function SharedLedgerClient({
   });
 
   const splitMode = expenseForm.watch("splitMode");
+  const actualPayerId = expenseForm.watch("actualPayerId");
+  const isSelfPayer = actualPayerId === currentUserId;
 
   const netBalancePaise = partnerId
     ? computeNetSharedBalancePaise(sharedTransactions, currentUserId, partnerId)
@@ -374,80 +377,100 @@ export function SharedLedgerClient({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Add Shared Expense</CardTitle>
+            <CardTitle>Add Shared Expense / Owe</CardTitle>
             <CardDescription>
-              Split 50/50, by exact INR, by percentage, or 100% responsibility.
+              Choose who paid, or select &quot;No account deduction&quot; / Partner paid so your own balance never goes negative.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {accounts.length === 0 ? (
-              <Alert variant="warning">
-                Add an account first in <strong>Accounts</strong> to record who paid.
-              </Alert>
-            ) : (
-              <form
-                onSubmit={expenseForm.handleSubmit(onCreateSharedExpense)}
-                className="space-y-4"
-              >
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="sharedAmount">Total Amount (₹)</Label>
-                    <Input
-                      id="sharedAmount"
-                      placeholder="400.00"
-                      {...expenseForm.register("amountInr")}
-                    />
-                  </div>
+            <form
+              onSubmit={expenseForm.handleSubmit(onCreateSharedExpense)}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="actualPayerId">Who Paid?</Label>
+                <select
+                  id="actualPayerId"
+                  {...expenseForm.register("actualPayerId")}
+                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                >
+                  <option value={currentUserId}>
+                    You ({currentUserName}) paid
+                  </option>
+                  <option value={partnerId}>
+                    {partnerName} paid (Record what you owe)
+                  </option>
+                </select>
+              </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="splitMode">Split Mode</Label>
-                    <select
-                      id="splitMode"
-                      {...expenseForm.register("splitMode")}
-                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
-                    >
-                      <option value="equal">50 / 50 Equal</option>
-                      <option value="exact">Custom Amount (INR)</option>
-                      <option value="percentage">Percentage (%)</option>
-                      <option value="full_other">
-                        100% {partnerName}&apos;s Responsibility
-                      </option>
-                      <option value="full_self">
-                        100% Your Responsibility
-                      </option>
-                    </select>
-                  </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sharedAmount">Total Amount (₹)</Label>
+                  <Input
+                    id="sharedAmount"
+                    placeholder="400.00"
+                    {...expenseForm.register("amountInr")}
+                  />
                 </div>
 
-                {splitMode === "exact" && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="payerExactInr">
-                      Your share (₹) — {partnerName} covers the rest
-                    </Label>
-                    <Input
-                      id="payerExactInr"
-                      placeholder="150.00"
-                      {...expenseForm.register("payerExactInr")}
-                    />
-                  </div>
-                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="splitMode">Split Mode</Label>
+                  <select
+                    id="splitMode"
+                    {...expenseForm.register("splitMode")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="equal">50 / 50 Equal</option>
+                    <option value="exact">Custom Amount (INR)</option>
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="full_other">
+                      {isSelfPayer
+                        ? `100% ${partnerName} owes You`
+                        : `100% You owe ${partnerName}`}
+                    </option>
+                    <option value="full_self">
+                      {isSelfPayer
+                        ? "100% Your own expense"
+                        : `100% ${partnerName}'s own expense`}
+                    </option>
+                  </select>
+                </div>
+              </div>
 
-                {splitMode === "percentage" && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="payerPercentage">
-                      Your percentage (%) — {partnerName} covers the rest
-                    </Label>
-                    <Input
-                      id="payerPercentage"
-                      type="number"
-                      min={0}
-                      max={100}
-                      {...expenseForm.register("payerPercentage")}
-                    />
-                  </div>
-                )}
+              {splitMode === "exact" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="payerExactInr">
+                    {isSelfPayer
+                      ? `Your share (₹) — ${partnerName} covers the rest`
+                      : `${partnerName}'s share (₹) — you owe the rest`}
+                  </Label>
+                  <Input
+                    id="payerExactInr"
+                    placeholder="150.00"
+                    {...expenseForm.register("payerExactInr")}
+                  />
+                </div>
+              )}
 
-                <div className="grid grid-cols-2 gap-3">
+              {splitMode === "percentage" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="payerPercentage">
+                    {isSelfPayer
+                      ? `Your percentage (%) — ${partnerName} covers the rest`
+                      : `${partnerName}'s percentage (%) — you owe the rest`}
+                  </Label>
+                  <Input
+                    id="payerPercentage"
+                    type="number"
+                    min={0}
+                    max={100}
+                    {...expenseForm.register("payerPercentage")}
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                {isSelfPayer ? (
                   <div className="space-y-1.5">
                     <Label htmlFor="sharedAccount">Paid from account</Label>
                     <select
@@ -455,6 +478,9 @@ export function SharedLedgerClient({
                       {...expenseForm.register("accountId")}
                       className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                     >
+                      <option value="">
+                        No account deduction (Owe / Track only)
+                      </option>
                       {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.nickname || a.account_name}
@@ -462,64 +488,71 @@ export function SharedLedgerClient({
                       ))}
                     </select>
                   </div>
-
+                ) : (
                   <div className="space-y-1.5">
-                    <Label htmlFor="sharedChannel">Channel</Label>
-                    <select
-                      id="sharedChannel"
-                      {...expenseForm.register("paymentChannel")}
-                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
-                    >
-                      <option value="upi">UPI</option>
-                      <option value="phonepe">PhonePe</option>
-                      <option value="bhim">BHIM</option>
-                      <option value="samsung_pay">Samsung Pay</option>
-                      <option value="whatsapp_pay">WhatsApp Pay</option>
-                      <option value="debit_card">Debit Card</option>
-                      <option value="cash">Cash</option>
-                    </select>
+                    <Label>Account Impact</Label>
+                    <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                      No deduction from your accounts
+                    </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="sharedCategory">Category</Label>
-                    <Input
-                      id="sharedCategory"
-                      {...expenseForm.register("category")}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="sharedDate">Date &amp; time</Label>
-                    <Input
-                      id="sharedDate"
-                      type="datetime-local"
-                      {...expenseForm.register("occurredAt")}
-                    />
-                  </div>
-                </div>
+                )}
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="sharedDesc">Description</Label>
+                  <Label htmlFor="sharedChannel">Channel</Label>
+                  <select
+                    id="sharedChannel"
+                    {...expenseForm.register("paymentChannel")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="upi">UPI</option>
+                    <option value="phonepe">PhonePe</option>
+                    <option value="bhim">BHIM</option>
+                    <option value="samsung_pay">Samsung Pay</option>
+                    <option value="whatsapp_pay">WhatsApp Pay</option>
+                    <option value="debit_card">Debit Card</option>
+                    <option value="cash">Cash</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sharedCategory">Category</Label>
                   <Input
-                    id="sharedDesc"
-                    placeholder="Dinner, groceries, electricity bill..."
-                    {...expenseForm.register("description")}
+                    id="sharedCategory"
+                    {...expenseForm.register("category")}
                   />
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sharedDate">Date &amp; time</Label>
+                  <Input
+                    id="sharedDate"
+                    type="datetime-local"
+                    {...expenseForm.register("occurredAt")}
+                  />
+                </div>
+              </div>
 
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={expenseForm.formState.isSubmitting}
-                >
-                  {expenseForm.formState.isSubmitting && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  )}
-                  Record shared expense
-                </Button>
-              </form>
-            )}
+              <div className="space-y-1.5">
+                <Label htmlFor="sharedDesc">Description</Label>
+                <Input
+                  id="sharedDesc"
+                  placeholder="Dinner, groceries, electricity bill..."
+                  {...expenseForm.register("description")}
+                />
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={expenseForm.formState.isSubmitting}
+              >
+                {expenseForm.formState.isSubmitting && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                Record shared expense
+              </Button>
+            </form>
           </CardContent>
         </Card>
 
