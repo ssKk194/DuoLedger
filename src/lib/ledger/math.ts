@@ -218,3 +218,64 @@ export function computeIncomeExpenseSummary(
     netSavingsPaise: totalIncomePaise - totalExpensePaise,
   };
 }
+
+/**
+ * Computes THIS MONTH (Asia/Kolkata) income vs expense summary for a user.
+ * Unsettled shared expenses ("owe" amounts) are NOT counted as expense;
+ * settlements paid by the user ARE counted as expense once settled.
+ */
+export function computeMonthlyIncomeExpenseSummary(
+  transactions: Array<{
+    transaction_type: TransactionType;
+    status: TransactionStatus;
+    amount_paise: number;
+    actual_payer_id: string;
+    created_by: string;
+    occurred_at: string;
+  }>,
+  userId: string,
+  monthKeyIST?: string
+): {
+  monthIncomePaise: number;
+  monthExpensePaise: number;
+  monthNetPaise: number;
+} {
+  const targetMonth =
+    monthKeyIST ??
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+    }).format(new Date()); // YYYY-MM
+
+  let monthIncomePaise = 0;
+  let monthExpensePaise = 0;
+
+  for (const tx of transactions) {
+    if (tx.status !== "approved") continue;
+
+    const txMonth = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+    }).format(new Date(tx.occurred_at));
+
+    if (txMonth !== targetMonth) continue;
+
+    if (tx.transaction_type === "income" && tx.created_by === userId) {
+      monthIncomePaise += tx.amount_paise;
+    } else if (tx.transaction_type === "expense" && tx.created_by === userId) {
+      monthExpensePaise += tx.amount_paise;
+    } else if (tx.transaction_type === "settlement" && tx.actual_payer_id === userId) {
+      monthExpensePaise += tx.amount_paise;
+    } else if (tx.transaction_type === "refund" && tx.created_by === userId) {
+      monthExpensePaise = Math.max(0, monthExpensePaise - tx.amount_paise);
+    }
+  }
+
+  return {
+    monthIncomePaise,
+    monthExpensePaise,
+    monthNetPaise: monthIncomePaise - monthExpensePaise,
+  };
+}

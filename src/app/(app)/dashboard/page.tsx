@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/workspace/get-context";
 import {
-  computeIncomeExpenseSummary,
+  computeMonthlyIncomeExpenseSummary,
   computeNetSharedBalancePaise,
 } from "@/lib/ledger/math";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
@@ -26,11 +26,8 @@ export default async function DashboardPage() {
     supabase.from("loans").select("*"),
   ]);
 
-  const ownTxs = (transactions ?? []).filter(
-    (t) => t.created_by === ctx.user.id || t.actual_payer_id === ctx.user.id
-  );
-  const { totalIncomePaise, totalExpensePaise } =
-    computeIncomeExpenseSummary(ownTxs);
+  const { monthIncomePaise, monthExpensePaise, monthNetPaise } =
+    computeMonthlyIncomeExpenseSummary(transactions ?? [], ctx.user.id);
 
   const splitsByTx = new Map<string, NonNullable<typeof splits>>();
   for (const s of splits ?? []) {
@@ -74,8 +71,9 @@ export default async function DashboardPage() {
       defaultVisibility={ctx.profile.default_visibility}
       ownAccounts={ownAccounts ?? []}
       recentTransactions={transactions ?? []}
-      totalIncomePaise={totalIncomePaise}
-      totalExpensePaise={totalExpensePaise}
+      totalIncomePaise={monthIncomePaise}
+      totalExpensePaise={monthExpensePaise}
+      monthNetPaise={monthNetPaise}
       netSharedPaise={netSharedPaise}
       activeLoanOutstandingPaise={activeLoanOutstandingPaise}
       totalLoansCount={(loans ?? []).length}

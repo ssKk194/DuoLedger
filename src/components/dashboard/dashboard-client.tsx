@@ -76,6 +76,7 @@ export function DashboardClient({
   recentTransactions,
   totalIncomePaise,
   totalExpensePaise,
+  monthNetPaise,
   netSharedPaise,
   activeLoanOutstandingPaise,
   totalLoansCount,
@@ -93,6 +94,7 @@ export function DashboardClient({
   recentTransactions: TransactionRow[];
   totalIncomePaise: number;
   totalExpensePaise: number;
+  monthNetPaise: number;
   netSharedPaise: number;
   activeLoanOutstandingPaise: number;
   totalLoansCount: number;
@@ -400,16 +402,28 @@ export function DashboardClient({
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                Your Expenses / Income
+                This Month Income / Expense
               </CardTitle>
               <ArrowLeftRight className="h-4 w-4 text-slate-400" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                {displayINR(totalExpensePaise)}
+              <div
+                className={cn(
+                  "text-2xl font-semibold tabular-nums",
+                  monthNetPaise > 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : monthNetPaise < 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-slate-900 dark:text-slate-100"
+                )}
+              >
+                {hideAmounts
+                  ? "₹••••••"
+                  : `${monthNetPaise > 0 ? "+" : monthNetPaise < 0 ? "-" : ""}${formatPaiseToINR(Math.abs(monthNetPaise))}`}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Income recorded: {displayINR(totalIncomePaise)}
+                In: {displayINR(totalIncomePaise)} · Out:{" "}
+                {displayINR(totalExpensePaise)}
               </p>
             </CardContent>
           </Card>

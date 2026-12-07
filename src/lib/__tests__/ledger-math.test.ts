@@ -4,6 +4,7 @@ import {
   computeTwoPersonSplits,
   computeNetSharedBalancePaise,
   computeIncomeExpenseSummary,
+  computeMonthlyIncomeExpenseSummary,
 } from "@/lib/ledger/math";
 
 const USER_A = "00000000-0000-0000-0000-000000000001";
@@ -114,5 +115,59 @@ describe("DuoLedger Deterministic Financial Math", () => {
     expect(summary.totalIncomePaise).toBe(100000);
     expect(summary.totalExpensePaise).toBe(30000);
     expect(summary.netSavingsPaise).toBe(70000);
+  });
+
+  it("excludes unsettled shared_expense from monthly expense and counts settlement paid by user", () => {
+    const monthly = computeMonthlyIncomeExpenseSummary(
+      [
+        {
+          transaction_type: "income",
+          status: "approved",
+          amount_paise: 100000,
+          actual_payer_id: USER_A,
+          created_by: USER_A,
+          occurred_at: "2026-12-05T10:00:00.000Z",
+        },
+        {
+          transaction_type: "expense",
+          status: "approved",
+          amount_paise: 30000,
+          actual_payer_id: USER_A,
+          created_by: USER_A,
+          occurred_at: "2026-12-06T10:00:00.000Z",
+        },
+        {
+          transaction_type: "shared_expense",
+          status: "approved",
+          amount_paise: 40000,
+          actual_payer_id: USER_B,
+          created_by: USER_A,
+          occurred_at: "2026-12-06T12:00:00.000Z",
+        },
+        {
+          transaction_type: "settlement",
+          status: "approved",
+          amount_paise: 20000,
+          actual_payer_id: USER_A,
+          created_by: USER_A,
+          occurred_at: "2026-12-07T12:00:00.000Z",
+        },
+        {
+          transaction_type: "expense",
+          status: "approved",
+          amount_paise: 99900,
+          actual_payer_id: USER_A,
+          created_by: USER_A,
+          occurred_at: "2026-11-15T10:00:00.000Z",
+        },
+      ],
+      USER_A,
+      "2026-12"
+    );
+
+    expect(monthly.monthIncomePaise).toBe(100000);
+    // 30000 (personal expense) + 20000 (settlement paid) = 50000; 40000 unsettled shared_expense excluded; Nov excluded
+    expect(monthly.monthExpensePaise).toBe(50000);
+    expect(monthly.monthNetPaise).toBe(50000);
   });
 });
