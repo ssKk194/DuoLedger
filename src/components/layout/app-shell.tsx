@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
   X,
@@ -34,13 +34,29 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const mobileTabRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pillRect, setPillRect] = useState<{ left: number; width: number } | null>(
+    null
+  );
 
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
+
+  // Eagerly prefetch all routes in the background so tab switches are instant on phone & laptop
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      for (const item of NAV_ITEMS) {
+        if (item.href !== pathname) {
+          router.prefetch(item.href);
+        }
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [router, pathname]);
 
   const effectivePath = pendingHref ?? pathname;
   const activeItem =
@@ -53,6 +69,10 @@ export function AppShell({
   useEffect(() => {
     const activeEl = mobileTabRefs.current[activeItem.href];
     if (activeEl) {
+      setPillRect({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+      });
       activeEl.scrollIntoView({
         behavior: "smooth",
         inline: "center",
@@ -246,7 +266,18 @@ export function AppShell({
           className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
         >
           <div className="pointer-events-auto mx-auto max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white/70 p-1.5 shadow-[0_10px_36px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl saturate-150 dark:border-white/15 dark:bg-slate-900/75 dark:shadow-[0_10px_36px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.12)]">
-            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto scroll-smooth">
+            <div className="no-scrollbar relative flex items-center gap-1 overflow-x-auto scroll-smooth">
+              {/* True Spring-Physics Sliding Liquid Glass Pill */}
+              {pillRect && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 rounded-xl bg-white/95 shadow-[0_2px_12px_rgba(15,23,42,0.12),inset_0_1px_1px_rgba(255,255,255,1)] ring-1 ring-slate-900/5 transition-[transform,width] duration-450 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform dark:bg-white/15 dark:shadow-[0_2px_12px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] dark:ring-white/15"
+                  style={{
+                    width: `${pillRect.width}px`,
+                    transform: `translate3d(${pillRect.left}px, 0, 0)`,
+                  }}
+                />
+              )}
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isTabActive =
@@ -266,16 +297,16 @@ export function AppShell({
                       }
                     }}
                     className={cn(
-                      "flex min-w-[74px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 text-[11px] font-medium transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95",
+                      "relative z-10 flex min-w-[74px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 text-[11px] font-medium transition-colors duration-200 active:scale-95",
                       isTabActive
-                        ? "bg-white/95 text-slate-950 shadow-[0_2px_10px_rgba(15,23,42,0.1),inset_0_1px_1px_rgba(255,255,255,1)] ring-1 ring-slate-900/5 dark:bg-white/15 dark:text-white dark:shadow-[0_2px_10px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] dark:ring-white/15"
+                        ? "text-slate-950 dark:text-white"
                         : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                     )}
                   >
                     <Icon
                       className={cn(
-                        "h-4 w-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        isTabActive && "scale-110"
+                        "h-4 w-4 transition-transform duration-400 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+                        isTabActive && "scale-110 -translate-y-0.5"
                       )}
                     />
                     <span className="max-w-[70px] truncate">{item.title}</span>
