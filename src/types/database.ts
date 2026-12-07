@@ -67,6 +67,7 @@ export interface Database {
           preferred_currency: string;
           timezone: string;
           default_visibility: VisibilityMode;
+          upi_id: string;
           created_at: string;
           updated_at: string;
         };
@@ -87,6 +88,7 @@ export interface Database {
           preferred_currency?: string;
           timezone?: string;
           default_visibility?: VisibilityMode;
+          upi_id?: string;
         };
         Relationships: [];
       };
@@ -313,6 +315,7 @@ export interface Database {
           visibility: VisibilityMode;
           status: TransactionStatus;
           related_transaction_id: string | null;
+          attachment_path: string | null;
           delete_requested_by: string | null;
           delete_requested_at: string | null;
           delete_reason: string;
@@ -345,6 +348,7 @@ export interface Database {
           note?: string;
           category?: string;
           description?: string;
+          attachment_path?: string | null;
         };
         Relationships: [];
       };

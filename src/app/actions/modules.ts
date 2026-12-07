@@ -1,9 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { extractText } from "unpdf";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/workspace/get-context";
 import { rupeesToPaise } from "@/lib/ledger/math";
+import {
+  parseTrainTicketPdfText,
+  type ExtractedTrainTicket,
+} from "@/lib/imports/pdf-parser";
 import {
   createBudgetSchema,
   createAllowanceSchema,
@@ -360,4 +365,36 @@ export async function createTrainTicketAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   return { ok: true, message: "Train ticket saved." };
+}
+
+export async function extractTrainTicketPdfAction(
+  formData: FormData
+): Promise<ActionResult<ExtractedTrainTicket>> {
+  await getAuthenticatedContext({ requireWorkspace: true });
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return { ok: false, error: "No PDF file provided." };
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return { ok: false, error: "PDF must be 10 MB or smaller." };
+  }
+
+  try {
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    const { text } = await extractText(buffer, { mergePages: true });
+    const extracted = parseTrainTicketPdfText(text);
+    return {
+      ok: true,
+      message: "Extracted available fields from PDF — please review before saving.",
+      data: extracted,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? `Could not read PDF: ${err.message}`
+          : "Could not extract text from PDF.",
+    };
+  }
 }

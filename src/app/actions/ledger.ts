@@ -134,7 +134,8 @@ export async function createDebitCardAction(
 }
 
 export async function createTransactionAction(
-  values: unknown
+  values: unknown,
+  attachmentPath?: string | null
 ): Promise<ActionResult> {
   const parsed = createTransactionSchema.safeParse(values);
   if (!parsed.success) {
@@ -168,7 +169,7 @@ export async function createTransactionAction(
     };
   }
 
-  const { error } = await supabase.rpc("create_transaction_atomic", {
+  const { data: txId, error } = await supabase.rpc("create_transaction_atomic", {
     p_workspace_id: workspaceId,
     p_actual_payer_id: userId,
     p_account_id: parsed.data.accountId,
@@ -188,6 +189,14 @@ export async function createTransactionAction(
 
   if (error) {
     return { ok: false, error: error.message };
+  }
+
+  if (attachmentPath && txId) {
+    await supabase
+      .from("transactions")
+      .update({ attachment_path: attachmentPath })
+      .eq("id", txId)
+      .eq("created_by", userId);
   }
 
   revalidatePath("/transactions");

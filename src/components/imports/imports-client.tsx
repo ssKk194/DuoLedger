@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FileSpreadsheet, Check, X, AlertTriangle, Loader2 } from "lucide-react";
 import {
   importCsvStatementAction,
+  importPdfStatementAction,
   resolveImportItemAction,
 } from "@/app/actions/imports";
 import { formatPaiseToINR, formatDateIST } from "@/lib/format";
@@ -42,20 +43,38 @@ export function ImportsClient({
   async function handleImport(e: React.FormEvent) {
     e.preventDefault();
     if (!file) {
-      setMsg({ type: "destructive", text: "Select a CSV statement file to import." });
+      setMsg({
+        type: "destructive",
+        text: "Select a CSV or PDF statement file to import.",
+      });
       return;
     }
     setMsg(null);
     setLoading(true);
-    const csvText = await file.text();
-    const res = await importCsvStatementAction({
-      accountId,
-      sourceType,
-      fileName: file.name,
-      csvText,
-      openingBalanceInr: openingInr || undefined,
-      closingBalanceInr: closingInr || undefined,
-    });
+
+    let res;
+    if (
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf")
+    ) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("accountId", accountId);
+      if (openingInr) fd.append("openingBalanceInr", openingInr);
+      if (closingInr) fd.append("closingBalanceInr", closingInr);
+      res = await importPdfStatementAction(fd);
+    } else {
+      const csvText = await file.text();
+      res = await importCsvStatementAction({
+        accountId,
+        sourceType,
+        fileName: file.name,
+        csvText,
+        openingBalanceInr: openingInr || undefined,
+        closingBalanceInr: closingInr || undefined,
+      });
+    }
+
     setLoading(false);
     if (res.ok) {
       setMsg({ type: "success", text: res.message ?? "Imported." });
@@ -127,10 +146,10 @@ export function ImportsClient({
               </div>
 
               <div className="space-y-1">
-                <Label>CSV File</Label>
+                <Label>CSV or PDF File</Label>
                 <Input
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,text/csv,.pdf,application/pdf"
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 />
               </div>

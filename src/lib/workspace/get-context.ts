@@ -109,6 +109,7 @@ const loadWorkspaceContext = cache(async (): Promise<WorkspaceContext | null> =>
     preferred_currency: "INR",
     timezone: "Asia/Kolkata",
     default_visibility: "private",
+    upi_id: "",
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

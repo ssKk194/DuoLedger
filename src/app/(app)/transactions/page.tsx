@@ -21,6 +21,7 @@ export default async function TransactionsPage() {
 
   return (
     <TransactionsClient
+      currentUserId={ctx.user.id}
       accounts={accounts ?? []}
       transactions={transactions ?? []}
       defaultVisibility={ctx.profile.default_visibility}

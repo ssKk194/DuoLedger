@@ -47,7 +47,6 @@ import { formatDateTimeIST } from "@/lib/format";
 import type { Database } from "@/types/database";
 import type { z } from "zod";
 
-type ProfileFormValues = z.infer<typeof updateProfileSchema>;
 type InviteFormValues = z.infer<typeof invitePartnerSchema>;
 
 interface SettingsClientProps {
@@ -102,11 +101,12 @@ export function SettingsClient({
     setBioEnabled(Boolean(getBiometricConfig(profile.id)));
   }, [profile.id]);
 
-  const profileForm = useForm<ProfileFormValues>({
+  const profileForm = useForm<z.input<typeof updateProfileSchema>>({
     resolver: zodResolver(updateProfileSchema),
     defaultValues: {
       fullName: profile.full_name,
       displayName: profile.display_name,
+      upiId: profile.upi_id ?? "",
       defaultVisibility: profile.default_visibility,
       hidePrivateBalancesOnShared:
         privatePreferences?.hide_private_balances_on_shared ?? true,
@@ -125,7 +125,7 @@ export function SettingsClient({
     },
   });
 
-  async function onSaveProfile(values: ProfileFormValues) {
+  async function onSaveProfile(values: z.input<typeof updateProfileSchema>) {
     setProfileMsg(null);
     const res = await updateProfileAndPreferencesAction(values);
     if (res.ok) {
@@ -252,7 +252,7 @@ export function SettingsClient({
               <Alert variant={profileMsg.type}>{profileMsg.text}</Alert>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full name</Label>
                 <Input id="fullName" {...profileForm.register("fullName")} />
@@ -274,6 +274,15 @@ export function SettingsClient({
                     {profileForm.formState.errors.displayName.message}
                   </p>
                 )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="upiId">Your UPI ID (for settlements)</Label>
+                <Input
+                  id="upiId"
+                  placeholder="name@okaxis"
+                  {...profileForm.register("upiId")}
+                />
               </div>
             </div>
 

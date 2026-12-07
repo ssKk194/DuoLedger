@@ -48,6 +48,7 @@ export default async function SharedLedgerPage() {
       currentUserName={ctx.profile.display_name || ctx.user.email}
       partnerId={ctx.partner?.id ?? null}
       partnerName={ctx.partner?.display_name ?? null}
+      partnerUpiId={ctx.partner?.upi_id ?? ""}
       accounts={accounts ?? []}
       sharedTransactions={sharedTransactions}
     />

@@ -6,7 +6,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { TrainFront, FileUp, FileDown, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createTrainTicketSchema } from "@/lib/validators/modules";
-import { createTrainTicketAction } from "@/app/actions/modules";
+import {
+  createTrainTicketAction,
+  extractTrainTicketPdfAction,
+} from "@/app/actions/modules";
 import { formatPaiseToINR, formatDateIST } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +35,7 @@ export function TicketsClient({
   const [msg, setMsg] = useState<{ type: "success" | "destructive"; text: string } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [extracting, setExtracting] = useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -59,6 +63,36 @@ export function TicketsClient({
       note: "",
     },
   });
+
+  async function handleFileSelect(file: File | null) {
+    setSelectedFile(file);
+    if (!file || file.type !== "application/pdf") return;
+
+    setMsg(null);
+    setExtracting(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await extractTrainTicketPdfAction(fd);
+    setExtracting(false);
+
+    if (res.ok && res.data) {
+      const d = res.data;
+      if (d.pnr) form.setValue("pnr", d.pnr);
+      if (d.trainNumber) form.setValue("trainNumber", d.trainNumber);
+      if (d.trainName) form.setValue("trainName", d.trainName);
+      if (d.journeyDate) form.setValue("journeyDate", d.journeyDate);
+      if (d.fromStation) form.setValue("fromStation", d.fromStation);
+      if (d.toStation) form.setValue("toStation", d.toStation);
+      if (d.travelClass) form.setValue("travelClass", d.travelClass);
+      if (d.passengerName) form.setValue("passengerName", d.passengerName);
+      if (d.coach) form.setValue("coach", d.coach);
+      if (d.berth) form.setValue("berth", d.berth);
+      if (d.fareInr) form.setValue("fareInr", d.fareInr);
+      setMsg({ type: "success", text: res.message ?? "PDF fields extracted." });
+    } else if (!res.ok) {
+      setMsg({ type: "destructive", text: res.error });
+    }
+  }
 
   async function onSubmit(values: z.input<typeof createTrainTicketSchema>) {
     setMsg(null);
@@ -183,12 +217,18 @@ export function TicketsClient({
                 <Label>Ticket PDF / Image (Private Bucket)</Label>
                 <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400">
                   <FileUp className="h-3.5 w-3.5" />
-                  <span className="truncate">{selectedFile ? selectedFile.name : "Choose PDF / Image..."}</span>
+                  <span className="truncate">
+                    {extracting
+                      ? "Extracting PDF details..."
+                      : selectedFile
+                        ? selectedFile.name
+                        : "Choose PDF / Image..."}
+                  </span>
                   <input
                     type="file"
                     accept="application/pdf,image/*"
                     className="hidden"
-                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
                   />
                 </label>
               </div>

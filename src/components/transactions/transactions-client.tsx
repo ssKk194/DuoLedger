@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Loader2, Lock, Users } from "lucide-react";
+import { Plus, Loader2, Lock, Users, Paperclip, FileDown } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { createTransactionSchema } from "@/lib/validators/ledger";
 import { createTransactionAction } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateTimeIST } from "@/lib/format";
@@ -27,10 +28,12 @@ type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
 type CreateTxInput = z.input<typeof createTransactionSchema>;
 
 export function TransactionsClient({
+  currentUserId,
   accounts,
   transactions,
   defaultVisibility,
 }: {
+  currentUserId: string;
   accounts: AccountRow[];
   transactions: TransactionRow[];
   defaultVisibility: "private" | "shared_summary" | "fully_shared";
@@ -40,6 +43,8 @@ export function TransactionsClient({
     text: string;
   } | null>(null);
   const [filterType, setFilterType] = useState<string>("all");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()
@@ -67,9 +72,42 @@ export function TransactionsClient({
 
   async function onSubmit(values: CreateTxInput) {
     setMsg(null);
-    const res = await createTransactionAction(values);
+    let attachmentPath: string | null = null;
+
+    if (receiptFile) {
+      if (receiptFile.size > 10 * 1024 * 1024) {
+        setMsg({ type: "destructive", text: "Receipt must be 10 MB or smaller." });
+        return;
+      }
+      if (
+        receiptFile.type !== "application/pdf" &&
+        !receiptFile.type.startsWith("image/")
+      ) {
+        setMsg({
+          type: "destructive",
+          text: "Only image or PDF receipts are allowed.",
+        });
+        return;
+      }
+      setUploading(true);
+      const supabase = createClient();
+      const ext = receiptFile.name.split(".").pop() || "jpg";
+      const path = `${currentUserId}/receipts/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("duoledger-attachments")
+        .upload(path, receiptFile, { upsert: false });
+      setUploading(false);
+      if (upErr) {
+        setMsg({ type: "destructive", text: `Upload failed: ${upErr.message}` });
+        return;
+      }
+      attachmentPath = path;
+    }
+
+    const res = await createTransactionAction(values, attachmentPath);
     if (res.ok) {
       setMsg({ type: "success", text: res.message ?? "Transaction saved." });
+      setReceiptFile(null);
       form.reset({
         ...form.getValues(),
         amountInr: "",
@@ -81,6 +119,21 @@ export function TransactionsClient({
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
+  }
+
+  async function handleViewReceipt(path: string) {
+    const supabase = createClient();
+    const { data, error } = await supabase.storage
+      .from("duoledger-attachments")
+      .createSignedUrl(path, 60);
+    if (error || !data?.signedUrl) {
+      setMsg({
+        type: "destructive",
+        text: error?.message ?? "Could not load receipt.",
+      });
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -259,12 +312,30 @@ export function TransactionsClient({
                 </div>
               </div>
 
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                )}
-                Save transaction
-              </Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400">
+                  <Paperclip className="h-3.5 w-3.5" />
+                  <span className="max-w-[180px] truncate">
+                    {receiptFile ? receiptFile.name : "Attach Bill / Receipt (optional)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="hidden"
+                    onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+
+                <Button
+                  type="submit"
+                  disabled={form.formState.isSubmitting || uploading}
+                >
+                  {(form.formState.isSubmitting || uploading) && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  Save transaction
+                </Button>
+              </div>
             </form>
           )}
         </CardContent>
@@ -336,6 +407,18 @@ export function TransactionsClient({
                               ? ` · ${tx.merchant_or_source}`
                               : ""}
                           </p>
+                          {tx.attachment_path && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleViewReceipt(tx.attachment_path!)
+                              }
+                              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-700 underline hover:text-slate-900 dark:text-slate-300"
+                            >
+                              <FileDown className="h-3 w-3" />
+                              View receipt
+                            </button>
+                          )}
                         </td>
                         <td className="py-3 pr-3 text-xs text-slate-600 dark:text-slate-400">
                           {acc ? acc.nickname || acc.account_name : "—"} ·{" "}

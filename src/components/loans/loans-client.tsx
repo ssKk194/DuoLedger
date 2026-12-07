@@ -44,6 +44,7 @@ export function LoansClient({
   currentUserName,
   partnerId,
   partnerName,
+  partnerUpiId,
   accounts,
   loans,
 }: {
@@ -51,6 +52,7 @@ export function LoansClient({
   currentUserName: string;
   partnerId: string | null;
   partnerName: string | null;
+  partnerUpiId: string;
   accounts: AccountRow[];
   loans: LoanWithRepayments[];
 }) {
@@ -356,6 +358,15 @@ export function LoansClient({
 
                   {isOpen && activeLoanId !== loan.id && (
                     <div className="flex flex-wrap gap-2">
+                      {loan.borrower_id === currentUserId && partnerUpiId && (
+                        <a
+                          href={`upi://pay?pa=${encodeURIComponent(partnerUpiId)}&pn=${encodeURIComponent(partnerName)}&am=${(loan.outstanding_paise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Loan: ${loan.description}`)}`}
+                        >
+                          <Button size="sm" type="button">
+                            Pay {formatPaiseToINR(loan.outstanding_paise)} via UPI
+                          </Button>
+                        </a>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"

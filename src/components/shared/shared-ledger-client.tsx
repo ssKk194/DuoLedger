@@ -56,6 +56,7 @@ export function SharedLedgerClient({
   currentUserName,
   partnerId,
   partnerName,
+  partnerUpiId,
   accounts,
   sharedTransactions,
 }: {
@@ -63,6 +64,7 @@ export function SharedLedgerClient({
   currentUserName: string;
   partnerId: string | null;
   partnerName: string | null;
+  partnerUpiId: string;
   accounts: AccountRow[];
   sharedTransactions: SharedTransactionWithSplits[];
 }) {
@@ -229,10 +231,21 @@ export function SharedLedgerClient({
               Calculated from approved shared expenses and settlements only.
             </p>
           </div>
-          <Badge variant={netBalancePaise === 0 ? "shared" : "warning"}>
-            <Users className="mr-1 h-3.5 w-3.5" />
-            {currentUserName} &amp; {partnerName}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            {netBalancePaise < 0 && partnerUpiId && (
+              <a
+                href={`upi://pay?pa=${encodeURIComponent(partnerUpiId)}&pn=${encodeURIComponent(partnerName)}&am=${(Math.abs(netBalancePaise) / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DuoLedger Settlement")}`}
+              >
+                <Button size="sm" type="button">
+                  Pay {formatPaiseToINR(Math.abs(netBalancePaise))} via UPI
+                </Button>
+              </a>
+            )}
+            <Badge variant={netBalancePaise === 0 ? "shared" : "warning"}>
+              <Users className="mr-1 h-3.5 w-3.5" />
+              {currentUserName} &amp; {partnerName}
+            </Badge>
+          </div>
         </CardContent>
       </Card>
 

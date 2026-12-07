@@ -213,6 +213,7 @@ export async function updateProfileAndPreferencesAction(
     .update({
       full_name: parsed.data.fullName,
       display_name: parsed.data.displayName,
+      upi_id: parsed.data.upiId,
       default_visibility: parsed.data.defaultVisibility,
     })
     .eq("id", user.id);
