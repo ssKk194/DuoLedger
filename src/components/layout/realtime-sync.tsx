@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Wifi, WifiOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -9,12 +9,13 @@ export function RealtimeSyncStatus() {
   const router = useRouter();
   const [online, setOnline] = useState(true);
   const [synced, setSynced] = useState(false);
+  const [, startTransition] = useTransition();
 
   useEffect(() => {
     setOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     const onOnline = () => {
       setOnline(true);
-      router.refresh();
+      startTransition(() => router.refresh());
     };
     const onOffline = () => setOnline(false);
 
@@ -25,9 +26,12 @@ export function RealtimeSyncStatus() {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = () => {
       if (timer) clearTimeout(timer);
+      // Debounce and wrap in startTransition so remote updates never block UI clicks
       timer = setTimeout(() => {
-        router.refresh();
-      }, 400);
+        startTransition(() => {
+          router.refresh();
+        });
+      }, 1500);
     };
 
     const channel = supabase

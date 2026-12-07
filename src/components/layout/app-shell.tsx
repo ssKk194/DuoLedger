@@ -10,6 +10,10 @@ import {
   LogOut,
   Users,
   Lock,
+  LayoutDashboard,
+  ArrowLeftRight,
+  Landmark,
+  MoreHorizontal,
 } from "lucide-react";
 import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -105,6 +109,7 @@ export function AppShell({
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        prefetch={true}
                         onClick={() => {
                           if (item.href !== pathname) {
                             setPendingHref(item.href);
@@ -112,7 +117,7 @@ export function AppShell({
                           setMobileOpen(false);
                         }}
                         className={cn(
-                          "flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                          "flex touch-manipulation items-center justify-between rounded-lg px-2.5 py-2.5 text-sm font-medium transition-colors lg:py-2",
                           isActive
                             ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                             : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
@@ -206,7 +211,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">
           <div className="mx-auto max-w-6xl">
             {pendingHref ? (
               <div className="space-y-6 animate-pulse">
@@ -226,6 +231,55 @@ export function AppShell({
             )}
           </div>
         </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-950/95"
+        >
+          <div className="grid h-16 grid-cols-5 items-center px-1">
+            {[
+              { title: "Home", href: "/dashboard", icon: LayoutDashboard },
+              { title: "Txns", href: "/transactions", icon: ArrowLeftRight },
+              { title: "Shared", href: "/shared-ledger", icon: Users },
+              { title: "Accounts", href: "/accounts", icon: Landmark },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isTabActive =
+                effectivePath === tab.href ||
+                effectivePath.startsWith(`${tab.href}/`);
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  prefetch={true}
+                  onClick={() => {
+                    if (tab.href !== pathname) {
+                      setPendingHref(tab.href);
+                    }
+                  }}
+                  className={cn(
+                    "flex touch-manipulation flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium",
+                    isTabActive
+                      ? "text-slate-900 dark:text-slate-100"
+                      : "text-slate-500 dark:text-slate-400"
+                  )}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span>{tab.title}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="flex touch-manipulation flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+              <span>More</span>
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

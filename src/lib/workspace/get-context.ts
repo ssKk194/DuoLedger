@@ -26,69 +26,85 @@ export interface WorkspaceContext {
   pendingInvitations: WorkspaceInvitation[];
 }
 
+/**
+ * Fast request-scoped auth + workspace context loader.
+ * Uses local JWT getClaims() (0ms network) + minimal parallel PostgREST queries.
+ */
 const loadWorkspaceContext = cache(async (): Promise<WorkspaceContext | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims;
 
-  if (!user) {
+  if (!claims?.sub) {
     return null;
   }
 
+  const userId = claims.sub;
+  const userEmail = typeof claims.email === "string" ? claims.email : "";
+
   const [{ data: profile }, { data: privatePreferences }, { data: memberships }] =
     await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).single(),
+      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
       supabase
         .from("user_private_preferences")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .maybeSingle(),
       supabase
         .from("workspace_members")
-        .select("*")
-        .eq("user_id", user.id)
+        .select("*, workspaces(*)")
+        .eq("user_id", userId)
         .limit(1),
     ]);
 
-  const membership = memberships?.[0] ?? null;
+  const rawMembership = memberships?.[0] as
+    | (WorkspaceMember & { workspaces: Workspace | null })
+    | undefined;
 
-  let workspace: Workspace | null = null;
+  const membership: WorkspaceMember | null = rawMembership
+    ? {
+        id: rawMembership.id,
+        workspace_id: rawMembership.workspace_id,
+        user_id: rawMembership.user_id,
+        role: rawMembership.role,
+        joined_at: rawMembership.joined_at,
+      }
+    : null;
+
+  const workspace: Workspace | null = rawMembership?.workspaces ?? null;
+
   let partner: Profile | null = null;
   let partnerMembership: WorkspaceMember | null = null;
 
   if (membership) {
-    const [{ data: ws }, { data: allMembers }] = await Promise.all([
-      supabase
-        .from("workspaces")
-        .select("*")
-        .eq("id", membership.workspace_id)
-        .single(),
-      supabase
-        .from("workspace_members")
-        .select("*")
-        .eq("workspace_id", membership.workspace_id),
-    ]);
+    const { data: rawPartner } = await supabase
+      .from("workspace_members")
+      .select("*, profiles(*)")
+      .eq("workspace_id", membership.workspace_id)
+      .neq("user_id", userId)
+      .maybeSingle();
 
-    workspace = ws ?? null;
+    const typedPartner = rawPartner as
+      | (WorkspaceMember & { profiles: Profile | null })
+      | null;
 
-    const otherMember = (allMembers ?? []).find((m) => m.user_id !== user.id);
-    if (otherMember) {
-      partnerMembership = otherMember;
-      const { data: partnerProfile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", otherMember.user_id)
-        .maybeSingle();
-      partner = partnerProfile ?? null;
+    if (typedPartner) {
+      partnerMembership = {
+        id: typedPartner.id,
+        workspace_id: typedPartner.workspace_id,
+        user_id: typedPartner.user_id,
+        role: typedPartner.role,
+        joined_at: typedPartner.joined_at,
+      };
+      partner = typedPartner.profiles ?? null;
     }
   }
 
   const fallbackProfile: Profile = profile ?? {
-    id: user.id,
-    email: user.email ?? "",
+    id: userId,
+    email: userEmail,
     full_name: "",
-    display_name: user.email?.split("@")[0] ?? "User",
+    display_name: userEmail.split("@")[0] || "User",
     avatar_url: null,
     preferred_currency: "INR",
     timezone: "Asia/Kolkata",
@@ -99,8 +115,8 @@ const loadWorkspaceContext = cache(async (): Promise<WorkspaceContext | null> =>
 
   return {
     user: {
-      id: user.id,
-      email: user.email ?? fallbackProfile.email,
+      id: userId,
+      email: userEmail || fallbackProfile.email,
     },
     profile: fallbackProfile,
     privatePreferences: privatePreferences ?? null,
