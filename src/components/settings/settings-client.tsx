@@ -44,7 +44,7 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTimeIST } from "@/lib/format";
-import type { Database } from "@/types/database";
+import type { Database, UpiEntry } from "@/types/database";
 import type { z } from "zod";
 
 type InviteFormValues = z.infer<typeof invitePartnerSchema>;
@@ -101,12 +101,32 @@ export function SettingsClient({
     setBioEnabled(Boolean(getBiometricConfig(profile.id)));
   }, [profile.id]);
 
+  const initialUpis: UpiEntry[] =
+    Array.isArray(profile.upi_ids) && profile.upi_ids.length > 0
+      ? profile.upi_ids
+      : profile.upi_id
+        ? [
+            {
+              id: "default-1",
+              label: "Primary UPI",
+              upi_id: profile.upi_id,
+              is_default: true,
+            },
+          ]
+        : [];
+
+  const [upiList, setUpiList] = useState<UpiEntry[]>(initialUpis);
+  const [newUpiLabel, setNewUpiLabel] = useState("");
+  const [newUpiValue, setNewUpiValue] = useState("");
+  const [upiErr, setUpiErr] = useState<string | null>(null);
+
   const profileForm = useForm<z.input<typeof updateProfileSchema>>({
     resolver: zodResolver(updateProfileSchema),
     defaultValues: {
       fullName: profile.full_name,
       displayName: profile.display_name,
       upiId: profile.upi_id ?? "",
+      upiIds: initialUpis,
       defaultVisibility: profile.default_visibility,
       hidePrivateBalancesOnShared:
         privatePreferences?.hide_private_balances_on_shared ?? true,
@@ -125,9 +145,50 @@ export function SettingsClient({
     },
   });
 
+  function handleAddUpi() {
+    setUpiErr(null);
+    const label = newUpiLabel.trim() || "UPI";
+    const upi = newUpiValue.trim();
+    if (!/^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z0-9.\-_]{2,}$/.test(upi)) {
+      setUpiErr("Enter a valid UPI ID (e.g. 9876543210@ybl or name@okaxis)");
+      return;
+    }
+    const next: UpiEntry[] = [
+      ...upiList,
+      {
+        id: crypto.randomUUID(),
+        label,
+        upi_id: upi,
+        is_default: upiList.length === 0,
+      },
+    ];
+    setUpiList(next);
+    profileForm.setValue("upiIds", next);
+    setNewUpiLabel("");
+    setNewUpiValue("");
+  }
+
+  function handleSetDefaultUpi(id: string) {
+    const next = upiList.map((u) => ({ ...u, is_default: u.id === id }));
+    setUpiList(next);
+    profileForm.setValue("upiIds", next);
+  }
+
+  function handleRemoveUpi(id: string) {
+    const filtered = upiList.filter((u) => u.id !== id);
+    if (filtered.length > 0 && !filtered.some((u) => u.is_default)) {
+      filtered[0] = { ...filtered[0], is_default: true };
+    }
+    setUpiList(filtered);
+    profileForm.setValue("upiIds", filtered);
+  }
+
   async function onSaveProfile(values: z.input<typeof updateProfileSchema>) {
     setProfileMsg(null);
-    const res = await updateProfileAndPreferencesAction(values);
+    const res = await updateProfileAndPreferencesAction({
+      ...values,
+      upiIds: upiList,
+    });
     if (res.ok) {
       setProfileMsg({
         type: "success",
@@ -252,7 +313,7 @@ export function SettingsClient({
               <Alert variant={profileMsg.type}>{profileMsg.text}</Alert>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full name</Label>
                 <Input id="fullName" {...profileForm.register("fullName")} />
@@ -275,15 +336,80 @@ export function SettingsClient({
                   </p>
                 )}
               </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="upiId">Your UPI ID (for settlements)</Label>
-                <Input
-                  id="upiId"
-                  placeholder="name@okaxis"
-                  {...profileForm.register("upiId")}
-                />
+            {/* Multiple UPI IDs Manager */}
+            <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+              <div>
+                <Label>Your UPI IDs (shared with partner for settlements)</Label>
+                <p className="text-xs text-slate-500">
+                  Add multiple UPI IDs (PhonePe, GPay, BHIM, Paytm, etc.) so your partner can pay you via any app or QR code.
+                </p>
               </div>
+
+              {upiList.length > 0 && (
+                <ul className="space-y-1.5">
+                  {upiList.map((u) => (
+                    <li
+                      key={u.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {u.label}
+                        </span>
+                        <code className="text-slate-600 dark:text-slate-300">
+                          {u.upi_id}
+                        </code>
+                        {u.is_default && <Badge variant="shared">Default</Badge>}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {!u.is_default && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleSetDefaultUpi(u.id)}
+                          >
+                            Set default
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600"
+                          onClick={() => handleRemoveUpi(u.id)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  placeholder="App / Label (e.g. PhonePe, GPay)"
+                  value={newUpiLabel}
+                  onChange={(e) => setNewUpiLabel(e.target.value)}
+                />
+                <Input
+                  placeholder="UPI ID (e.g. name@ybl)"
+                  value={newUpiValue}
+                  onChange={(e) => setNewUpiValue(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddUpi}
+                  className="shrink-0"
+                >
+                  Add UPI
+                </Button>
+              </div>
+              {upiErr && <p className="text-xs text-rose-600">{upiErr}</p>}
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

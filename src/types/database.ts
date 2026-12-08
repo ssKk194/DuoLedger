@@ -54,6 +54,13 @@ export type RepaymentKind =
   | "long_term"
   | "waiver";
 
+export interface UpiEntry {
+  id: string;
+  label: string;
+  upi_id: string;
+  is_default: boolean;
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -68,6 +75,7 @@ export interface Database {
           timezone: string;
           default_visibility: VisibilityMode;
           upi_id: string;
+          upi_ids: UpiEntry[];
           created_at: string;
           updated_at: string;
         };
@@ -89,6 +97,7 @@ export interface Database {
           timezone?: string;
           default_visibility?: VisibilityMode;
           upi_id?: string;
+          upi_ids?: UpiEntry[];
         };
         Relationships: [];
       };

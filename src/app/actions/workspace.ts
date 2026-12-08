@@ -208,12 +208,18 @@ export async function updateProfileAndPreferencesAction(
     return { ok: false, error: "Authentication required." };
   }
 
+  const defaultUpi =
+    parsed.data.upiIds.find((u) => u.is_default)?.upi_id ||
+    parsed.data.upiIds[0]?.upi_id ||
+    parsed.data.upiId;
+
   const { error: profileError } = await supabase
     .from("profiles")
     .update({
       full_name: parsed.data.fullName,
       display_name: parsed.data.displayName,
-      upi_id: parsed.data.upiId,
+      upi_id: defaultUpi,
+      upi_ids: parsed.data.upiIds,
       default_visibility: parsed.data.defaultVisibility,
     })
     .eq("id", user.id);

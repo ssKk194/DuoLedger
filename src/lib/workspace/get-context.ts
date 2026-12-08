@@ -110,6 +110,7 @@ const loadWorkspaceContext = cache(async (): Promise<WorkspaceContext | null> =>
     timezone: "Asia/Kolkata",
     default_visibility: "private",
     upi_id: "",
+    upi_ids: [],
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

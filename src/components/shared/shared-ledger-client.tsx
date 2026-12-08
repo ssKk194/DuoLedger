@@ -38,7 +38,8 @@ import {
 } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import type { Database } from "@/types/database";
+import type { Database, UpiEntry } from "@/types/database";
+import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
 import type { z } from "zod";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
@@ -57,7 +58,7 @@ export function SharedLedgerClient({
   currentUserName,
   partnerId,
   partnerName,
-  partnerUpiId,
+  partnerUpis,
   accounts,
   sharedTransactions,
 }: {
@@ -65,7 +66,7 @@ export function SharedLedgerClient({
   currentUserName: string;
   partnerId: string | null;
   partnerName: string | null;
-  partnerUpiId: string;
+  partnerUpis: UpiEntry[];
   accounts: AccountRow[];
   sharedTransactions: SharedTransactionWithSplits[];
 }) {
@@ -219,37 +220,37 @@ export function SharedLedgerClient({
 
       {/* Net Balance Banner */}
       <Card>
-        <CardContent className="flex flex-col justify-between gap-4 pt-6 sm:flex-row sm:items-center">
-          <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Confirmed Shared Net Balance
-            </p>
-            <p className="text-2xl font-semibold tabular-nums">
-              {netBalancePaise === 0
-                ? "All settled (₹0.00)"
-                : netBalancePaise > 0
-                  ? `${partnerName} has to pay you ${formatPaiseToINR(netBalancePaise)}`
-                  : `You have to pay ${partnerName} ${formatPaiseToINR(Math.abs(netBalancePaise))}`}
-            </p>
-            <p className="text-xs text-slate-500">
-              Calculated from approved shared expenses and settlements only.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {netBalancePaise < 0 && partnerUpiId && (
-              <a
-                href={`upi://pay?pa=${encodeURIComponent(partnerUpiId)}&pn=${encodeURIComponent(partnerName)}&am=${(Math.abs(netBalancePaise) / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DuoLedger Settlement")}`}
-              >
-                <Button size="sm" type="button">
-                  Pay {formatPaiseToINR(Math.abs(netBalancePaise))} via UPI
-                </Button>
-              </a>
-            )}
+        <CardContent className="space-y-4 pt-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+                Confirmed Shared Net Balance
+              </p>
+              <p className="text-2xl font-semibold tabular-nums">
+                {netBalancePaise === 0
+                  ? "All settled (₹0.00)"
+                  : netBalancePaise > 0
+                    ? `${partnerName} has to pay you ${formatPaiseToINR(netBalancePaise)}`
+                    : `You have to pay ${partnerName} ${formatPaiseToINR(Math.abs(netBalancePaise))}`}
+              </p>
+              <p className="text-xs text-slate-500">
+                Calculated from approved shared expenses and settlements only.
+              </p>
+            </div>
             <Badge variant={netBalancePaise === 0 ? "shared" : "warning"}>
               <Users className="mr-1 h-3.5 w-3.5" />
               {currentUserName} &amp; {partnerName}
             </Badge>
           </div>
+
+          {netBalancePaise < 0 && partnerUpis.length > 0 && (
+            <UpiPaymentHelper
+              recipientName={partnerName}
+              upiList={partnerUpis}
+              amountPaise={Math.abs(netBalancePaise)}
+              note="DuoLedger Settlement"
+            />
+          )}
         </CardContent>
       </Card>
 

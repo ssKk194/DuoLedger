@@ -42,13 +42,27 @@ export default async function SharedLedgerPage() {
     })
   );
 
+  const partnerUpis =
+    Array.isArray(ctx.partner?.upi_ids) && ctx.partner.upi_ids.length > 0
+      ? ctx.partner.upi_ids
+      : ctx.partner?.upi_id
+        ? [
+            {
+              id: "default-1",
+              label: "Primary UPI",
+              upi_id: ctx.partner.upi_id,
+              is_default: true,
+            },
+          ]
+        : [];
+
   return (
     <SharedLedgerClient
       currentUserId={ctx.user.id}
       currentUserName={ctx.profile.display_name || ctx.user.email}
       partnerId={ctx.partner?.id ?? null}
       partnerName={ctx.partner?.display_name ?? null}
-      partnerUpiId={ctx.partner?.upi_id ?? ""}
+      partnerUpis={partnerUpis}
       accounts={accounts ?? []}
       sharedTransactions={sharedTransactions}
     />

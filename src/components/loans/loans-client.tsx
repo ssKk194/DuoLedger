@@ -25,7 +25,8 @@ import {
 } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import type { Database } from "@/types/database";
+import type { Database, UpiEntry } from "@/types/database";
+import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
 import type { z } from "zod";
 
 type LoanRow = Database["public"]["Tables"]["loans"]["Row"];
@@ -44,7 +45,7 @@ export function LoansClient({
   currentUserName,
   partnerId,
   partnerName,
-  partnerUpiId,
+  partnerUpis,
   accounts,
   loans,
 }: {
@@ -52,7 +53,7 @@ export function LoansClient({
   currentUserName: string;
   partnerId: string | null;
   partnerName: string | null;
-  partnerUpiId: string;
+  partnerUpis: UpiEntry[];
   accounts: AccountRow[];
   loans: LoanWithRepayments[];
 }) {
@@ -357,33 +358,35 @@ export function LoansClient({
                   )}
 
                   {isOpen && activeLoanId !== loan.id && (
-                    <div className="flex flex-wrap gap-2">
-                      {loan.borrower_id === currentUserId && partnerUpiId && (
-                        <a
-                          href={`upi://pay?pa=${encodeURIComponent(partnerUpiId)}&pn=${encodeURIComponent(partnerName)}&am=${(loan.outstanding_paise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Loan: ${loan.description}`)}`}
+                    <div className="space-y-3">
+                      {loan.borrower_id === currentUserId &&
+                        partnerUpis.length > 0 && (
+                          <UpiPaymentHelper
+                            recipientName={partnerName}
+                            upiList={partnerUpis}
+                            amountPaise={loan.outstanding_paise}
+                            note={`Loan: ${loan.description}`}
+                          />
+                        )}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setActiveLoanId(loan.id);
+                            repaymentForm.reset({
+                              loanId: loan.id,
+                              repaymentKind: "flexible",
+                              amountInr: (loan.outstanding_paise / 100).toFixed(2),
+                              accountId: accounts[0]?.id ?? "",
+                              paymentChannel: "upi",
+                              note: "",
+                            });
+                          }}
                         >
-                          <Button size="sm" type="button">
-                            Pay {formatPaiseToINR(loan.outstanding_paise)} via UPI
-                          </Button>
-                        </a>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setActiveLoanId(loan.id);
-                          repaymentForm.reset({
-                            loanId: loan.id,
-                            repaymentKind: "flexible",
-                            amountInr: (loan.outstanding_paise / 100).toFixed(2),
-                            accountId: accounts[0]?.id ?? "",
-                            paymentChannel: "upi",
-                            note: "",
-                          });
-                        }}
-                      >
-                        Record repayment or waiver
-                      </Button>
+                          Record repayment or waiver
+                        </Button>
+                      </div>
                     </div>
                   )}
 
