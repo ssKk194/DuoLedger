@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -17,13 +17,7 @@ import {
   Plus,
   Sparkles,
   Clock,
-  Fingerprint,
 } from "lucide-react";
-import {
-  isPlatformBiometricAvailable,
-  getBiometricConfig,
-  enrollBiometricLock,
-} from "@/lib/security/biometric-lock";
 import { formatPaiseToINR } from "@/lib/format";
 import {
   Card,
@@ -65,8 +59,6 @@ function getISTFormattedToday(): string {
 }
 
 export function DashboardClient({
-  userId,
-  userEmail,
   workspaceName,
   userDisplayName,
   partnerDisplayName,
@@ -83,8 +75,6 @@ export function DashboardClient({
   pendingReviewCount,
   pendingDeleteCount,
 }: {
-  userId: string;
-  userEmail: string;
   workspaceName: string;
   userDisplayName: string;
   partnerDisplayName: string | null;
@@ -105,39 +95,6 @@ export function DashboardClient({
     "overview"
   );
   const [hideAmounts, setHideAmounts] = useState(false);
-  const [showBioPrompt, setShowBioPrompt] = useState(false);
-  const [bioBusy, setBioBusy] = useState(false);
-  const [bioErr, setBioErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    isPlatformBiometricAvailable().then((supported) => {
-      if (!active || !supported) return;
-      if (!getBiometricConfig(userId)) {
-        setShowBioPrompt(true);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-
-  async function handleQuickEnrollBio() {
-    setBioErr(null);
-    setBioBusy(true);
-    const res = await enrollBiometricLock({
-      userId,
-      userEmail,
-      displayName: userDisplayName,
-    });
-    setBioBusy(false);
-    if (res.ok) {
-      window.sessionStorage.setItem(`duoledger_bio_unlocked_${userId}`, "1");
-      setShowBioPrompt(false);
-    } else {
-      setBioErr(res.error);
-    }
-  }
 
   const greeting = useMemo(() => getISTGreeting(), []);
   const todayLabel = useMemo(() => getISTFormattedToday(), []);
@@ -292,43 +249,6 @@ export function DashboardClient({
       </div>
 
       {/* Actionable Alerts */}
-      {showBioPrompt && (
-        <Alert
-          variant="default"
-          className="flex flex-col justify-between gap-3 border-slate-300 bg-white sm:flex-row sm:items-center dark:border-slate-700 dark:bg-slate-900"
-        >
-          <div className="flex items-start gap-2.5">
-            <Fingerprint className="mt-0.5 h-5 w-5 shrink-0 text-slate-900 dark:text-slate-100" />
-            <div>
-              <p className="font-medium text-slate-900 dark:text-slate-100">
-                Enable Fingerprint / Touch ID / Windows Hello Lock
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Require device biometrics on every new session on this phone or laptop.
-              </p>
-              {bioErr && <p className="mt-1 text-xs text-rose-600">{bioErr}</p>}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              size="sm"
-              disabled={bioBusy}
-              onClick={handleQuickEnrollBio}
-            >
-              <Fingerprint className="h-4 w-4" />
-              {bioBusy ? "Enabling..." : "Enable now"}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowBioPrompt(false)}
-            >
-              Later
-            </Button>
-          </div>
-        </Alert>
-      )}
-
       {!partnerConnected && (
         <Alert
           variant="default"

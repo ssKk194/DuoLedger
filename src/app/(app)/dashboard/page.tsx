@@ -62,8 +62,6 @@ export default async function DashboardPage() {
 
   return (
     <DashboardClient
-      userId={ctx.user.id}
-      userEmail={ctx.user.email}
       workspaceName={ctx.workspace?.name ?? "DuoLedger"}
       userDisplayName={ctx.profile.display_name || ctx.user.email}
       partnerDisplayName={ctx.partner?.display_name ?? null}
