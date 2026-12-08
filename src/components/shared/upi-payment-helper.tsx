@@ -25,16 +25,30 @@ export function UpiPaymentHelper({
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [isAndroid, setIsAndroid] = useState(false);
+
+  useEffect(() => {
+    setIsAndroid(/android/i.test(navigator.userAgent));
+  }, []);
 
   const activeUpi =
     upiList.find((u) => u.id === selectedId) ?? defaultEntry;
 
   const amountStr = (amountPaise / 100).toFixed(2);
+  const txRef = `DL${amountPaise}`;
   const queryParams = activeUpi
-    ? `pa=${encodeURIComponent(activeUpi.upi_id)}&pn=${encodeURIComponent(recipientName)}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(note)}`
+    ? `pa=${encodeURIComponent(activeUpi.upi_id)}&pn=${encodeURIComponent(recipientName)}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(note)}&tr=${txRef}`
     : "";
 
   const upiUri = activeUpi ? `upi://pay?${queryParams}` : "";
+
+  function getAppHref(scheme: string, androidPkg: string): string {
+    if (!queryParams) return "#";
+    if (isAndroid) {
+      return `intent://pay?${queryParams}#Intent;scheme=upi;package=${androidPkg};end`;
+    }
+    return `${scheme}${queryParams}`;
+  }
 
   useEffect(() => {
     if (!showQr || !upiUri) return;
@@ -94,22 +108,22 @@ export function UpiPaymentHelper({
             Any UPI App
           </Button>
         </a>
-        <a href={`phonepe://pay?${queryParams}`}>
+        <a href={getAppHref("phonepe://pay?", "com.phonepe.app")}>
           <Button type="button" size="sm" variant="outline">
             PhonePe
           </Button>
         </a>
-        <a href={`tez://upi/pay?${queryParams}`}>
+        <a href={getAppHref("tez://upi/pay?", "com.google.android.apps.nbu.paisa.user")}>
           <Button type="button" size="sm" variant="outline">
             GPay
           </Button>
         </a>
-        <a href={`paytmmp://pay?${queryParams}`}>
+        <a href={getAppHref("paytmmp://pay?", "net.one97.paytm")}>
           <Button type="button" size="sm" variant="outline">
             Paytm
           </Button>
         </a>
-        <a href={`bhim://upi/pay?${queryParams}`}>
+        <a href={getAppHref("bhim://upi/pay?", "in.org.npci.upiapp")}>
           <Button type="button" size="sm" variant="outline">
             BHIM
           </Button>
