@@ -19,9 +19,25 @@ export default async function TransactionsPage() {
       .limit(100),
   ]);
 
+  const partnerUpis =
+    Array.isArray(ctx.partner?.upi_ids) && ctx.partner.upi_ids.length > 0
+      ? ctx.partner.upi_ids
+      : ctx.partner?.upi_id
+        ? [
+            {
+              id: "default-1",
+              label: "Primary UPI",
+              upi_id: ctx.partner.upi_id,
+              is_default: true,
+            },
+          ]
+        : [];
+
   return (
     <TransactionsClient
       currentUserId={ctx.user.id}
+      partnerName={ctx.partner?.display_name ?? null}
+      partnerUpis={partnerUpis}
       accounts={accounts ?? []}
       transactions={transactions ?? []}
       defaultVisibility={ctx.profile.default_visibility}

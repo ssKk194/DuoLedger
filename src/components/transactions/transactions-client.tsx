@@ -11,6 +11,8 @@ import {
   deleteTransactionAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
+import { rupeesToPaise } from "@/lib/ledger/math";
+import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,7 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import type { Database } from "@/types/database";
+import type { Database, UpiEntry } from "@/types/database";
 import type { z } from "zod";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
@@ -32,11 +34,15 @@ type CreateTxInput = z.input<typeof createTransactionSchema>;
 
 export function TransactionsClient({
   currentUserId,
+  partnerName,
+  partnerUpis,
   accounts,
   transactions,
   defaultVisibility,
 }: {
   currentUserId: string;
+  partnerName: string | null;
+  partnerUpis: UpiEntry[];
   accounts: AccountRow[];
   transactions: TransactionRow[];
   defaultVisibility: "private" | "shared_summary" | "fully_shared";
@@ -49,6 +55,7 @@ export function TransactionsClient({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [payingPartnerUpi, setPayingPartnerUpi] = useState(false);
 
   const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()
@@ -73,6 +80,27 @@ export function TransactionsClient({
   });
 
   const txType = form.watch("transactionType");
+  const amountInrVal = form.watch("amountInr");
+  const descVal = form.watch("description");
+
+  let parsedAmountPaise = 0;
+  try {
+    if (amountInrVal) parsedAmountPaise = rupeesToPaise(amountInrVal);
+  } catch {
+    parsedAmountPaise = 0;
+  }
+
+  const isInterPersonType =
+    txType === "reimbursement" ||
+    txType === "advance" ||
+    txType === "temp_holding" ||
+    txType === "purchase_advance";
+
+  const showUpiHelper =
+    Boolean(partnerName) &&
+    partnerUpis.length > 0 &&
+    parsedAmountPaise > 0 &&
+    (isInterPersonType || payingPartnerUpi);
 
   async function onSubmit(values: CreateTxInput) {
     setMsg(null);
@@ -334,6 +362,26 @@ export function TransactionsClient({
                   )}
                 </div>
               </div>
+
+              {partnerName && partnerUpis.length > 0 && !isInterPersonType && (
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={payingPartnerUpi}
+                    onChange={(e) => setPayingPartnerUpi(e.target.checked)}
+                  />
+                  Paying {partnerName} via UPI (show PhonePe / GPay / Paytm / BHIM / QR)
+                </label>
+              )}
+
+              {showUpiHelper && partnerName && (
+                <UpiPaymentHelper
+                  recipientName={partnerName}
+                  upiList={partnerUpis}
+                  amountPaise={parsedAmountPaise}
+                  note={descVal || `DuoLedger ${txType.replace("_", " ")}`}
+                />
+              )}
 
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400">
