@@ -113,6 +113,8 @@ export function SharedLedgerClient({
   const splitMode = expenseForm.watch("splitMode");
   const actualPayerId = expenseForm.watch("actualPayerId");
   const isSelfPayer = actualPayerId === currentUserId;
+  const settlePayerId = settlementForm.watch("payerId");
+  const isSelfSettlementPayer = settlePayerId === currentUserId;
 
   const netBalancePaise = partnerId
     ? computeNetSharedBalancePaise(sharedTransactions, currentUserId, partnerId)
@@ -612,6 +614,27 @@ export function SharedLedgerClient({
                     <option value="netbanking">Netbanking</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settleAccount">
+                  {isSelfSettlementPayer
+                    ? "Paid from your account (deducts balance)"
+                    : "Received into your account (credits balance)"}
+                </Label>
+                <select
+                  id="settleAccount"
+                  {...settlementForm.register("accountId")}
+                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                >
+                  <option value="">No account adjustment</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nickname || a.account_name} (
+                      {formatPaiseToINR(a.current_balance_paise)})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1.5">
