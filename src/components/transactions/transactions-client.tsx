@@ -10,7 +10,12 @@ import {
   createTransactionAction,
   deleteTransactionAction,
 } from "@/app/actions/ledger";
-import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
+import {
+  formatPaiseToINR,
+  formatDateTimeIST,
+  isWithinTwoDays,
+  getNowISTInput,
+} from "@/lib/format";
 import { rupeesToPaise } from "@/lib/ledger/math";
 import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
 import { Button } from "@/components/ui/button";
@@ -57,9 +62,7 @@ export function TransactionsClient({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [payingPartnerUpi, setPayingPartnerUpi] = useState(false);
 
-  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
+  const nowLocal = getNowISTInput();
 
   const form = useForm<CreateTxInput>({
     resolver: zodResolver(createTransactionSchema),
@@ -143,6 +146,7 @@ export function TransactionsClient({
       form.reset({
         ...form.getValues(),
         amountInr: "",
+        occurredAt: getNowISTInput(),
         merchantOrSource: "",
         description: "",
         note: "",
@@ -250,10 +254,20 @@ export function TransactionsClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="occurredAt">Date &amp; time (IST)</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="occurredAt">Date &amp; time (IST)</Label>
+                    <button
+                      type="button"
+                      onClick={() => form.setValue("occurredAt", getNowISTInput())}
+                      className="text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    >
+                      Set Now
+                    </button>
+                  </div>
                   <Input
                     id="occurredAt"
                     type="datetime-local"
+                    max={getNowISTInput()}
                     {...form.register("occurredAt")}
                   />
                 </div>

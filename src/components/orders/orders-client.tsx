@@ -6,7 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ShoppingBag, Search, Loader2, Trash2, Lock } from "lucide-react";
 import { createOrderSchema } from "@/lib/validators/modules";
 import { createOrderAction, deleteOrderAction } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
+import {
+  formatPaiseToINR,
+  formatDateTimeIST,
+  isWithinTwoDays,
+  getNowISTInput,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,9 +35,7 @@ export function OrdersClient({
   const [search, setSearch] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
+  const nowLocal = getNowISTInput();
 
   const form = useForm<z.input<typeof createOrderSchema>>({
     resolver: zodResolver(createOrderSchema),
@@ -56,7 +59,14 @@ export function OrdersClient({
     const res = await createOrderAction(values);
     if (res.ok) {
       setMsg({ type: "success", text: res.message ?? "Order saved." });
-      form.reset({ ...form.getValues(), merchant: "", itemsText: "", totalInr: "", note: "" });
+      form.reset({
+        ...form.getValues(),
+        merchant: "",
+        itemsText: "",
+        totalInr: "",
+        orderDate: getNowISTInput(),
+        note: "",
+      });
     } else setMsg({ type: "destructive", text: res.error });
   }
 
@@ -122,8 +132,21 @@ export function OrdersClient({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
-                <Label>Order date</Label>
-                <Input type="datetime-local" {...form.register("orderDate")} />
+                <div className="flex items-center justify-between">
+                  <Label>Order date (IST)</Label>
+                  <button
+                    type="button"
+                    onClick={() => form.setValue("orderDate", getNowISTInput())}
+                    className="text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  >
+                    Set Now
+                  </button>
+                </div>
+                <Input
+                  type="datetime-local"
+                  max={getNowISTInput()}
+                  {...form.register("orderDate")}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Consumer(s)</Label>

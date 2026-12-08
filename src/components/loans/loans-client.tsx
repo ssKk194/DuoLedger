@@ -12,7 +12,7 @@ import {
   createLoanAction,
   recordLoanRepaymentAction,
 } from "@/app/actions/ledger";
-import { formatPaiseToINR, formatDateIST } from "@/lib/format";
+import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,7 +63,7 @@ export function LoansClient({
   } | null>(null);
   const [activeLoanId, setActiveLoanId] = useState<string | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayISTInput();
 
   const loanForm = useForm<CreateLoanInput>({
     resolver: zodResolver(createLoanSchema),
@@ -226,6 +226,7 @@ export function LoansClient({
                 <Input
                   id="loanDate"
                   type="date"
+                  max={today}
                   {...loanForm.register("loanDate")}
                 />
               </div>

@@ -25,7 +25,12 @@ import {
   reviewSharedTransactionDeleteAction,
 } from "@/app/actions/ledger";
 import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
-import { formatPaiseToINR, formatDateTimeIST, isWithinTwoDays } from "@/lib/format";
+import {
+  formatPaiseToINR,
+  formatDateTimeIST,
+  isWithinTwoDays,
+  getNowISTInput,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,9 +83,7 @@ export function SharedLedgerClient({
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
-  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
+  const nowLocal = getNowISTInput();
 
   const expenseForm = useForm<SharedExpenseInput>({
     resolver: zodResolver(createSharedExpenseSchema),
@@ -138,6 +141,7 @@ export function SharedLedgerClient({
       expenseForm.reset({
         ...expenseForm.getValues(),
         amountInr: "",
+        occurredAt: getNowISTInput(),
         merchantOrSource: "",
         description: "",
         note: "",
@@ -531,10 +535,22 @@ export function SharedLedgerClient({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="sharedDate">Date &amp; time</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="sharedDate">Date &amp; time (IST)</Label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        expenseForm.setValue("occurredAt", getNowISTInput())
+                      }
+                      className="text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    >
+                      Set Now
+                    </button>
+                  </div>
                   <Input
                     id="sharedDate"
                     type="datetime-local"
+                    max={getNowISTInput()}
                     {...expenseForm.register("occurredAt")}
                   />
                 </div>

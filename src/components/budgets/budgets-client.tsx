@@ -14,7 +14,7 @@ import {
   createAllowanceAction,
   recordFundingDepositAction,
 } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateIST } from "@/lib/format";
+import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,8 +44,8 @@ export function BudgetsClient({
 }) {
   const [msg, setMsg] = useState<{ type: "success" | "destructive"; text: string } | null>(null);
 
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayISTInput();
+  const currentMonth = today.slice(0, 7);
 
   const budgetForm = useForm<z.input<typeof createBudgetSchema>>({
     resolver: zodResolver(createBudgetSchema),
@@ -288,7 +288,7 @@ export function BudgetsClient({
             <form onSubmit={depositForm.handleSubmit(onRecordDeposit)} className="space-y-2">
               <p className="text-xs font-semibold uppercase text-slate-500">Record Actual Funding Deposit</p>
               <div className="grid grid-cols-2 gap-2">
-                <Input type="date" {...depositForm.register("depositDate")} />
+                <Input type="date" max={today} {...depositForm.register("depositDate")} />
                 <Input placeholder="Amount (₹)" {...depositForm.register("amountInr")} />
               </div>
               <div className="grid grid-cols-2 gap-2">

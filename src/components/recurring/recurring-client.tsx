@@ -9,7 +9,7 @@ import {
   createRecurringAction,
   confirmRecurringPaymentAction,
 } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateIST } from "@/lib/format";
+import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +32,7 @@ export function RecurringClient({
   const [msg, setMsg] = useState<{ type: "success" | "destructive"; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayISTInput();
   const form = useForm<z.input<typeof createRecurringSchema>>({
     resolver: zodResolver(createRecurringSchema),
     defaultValues: {

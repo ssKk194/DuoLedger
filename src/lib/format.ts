@@ -64,6 +64,68 @@ export function formatDateTimeIST(date: Date | string): string {
   });
 }
 
+/**
+ * Returns current date in Asia/Kolkata as "YYYY-MM-DD" for <input type="date">.
+ */
+export function getTodayISTInput(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: DEFAULT_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/**
+ * Returns current date & time in Asia/Kolkata as "YYYY-MM-DDTHH:mm" for <input type="datetime-local">.
+ */
+export function getNowISTInput(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: DEFAULT_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const get = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
+}
+
+/**
+ * Parses a "YYYY-MM-DDTHH:mm" (or "YYYY-MM-DD") string as Asia/Kolkata (+05:30)
+ * and returns a UTC ISO string safe for PostgreSQL timestamptz, regardless of server timezone.
+ */
+export function parseISTToISO(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}:00+05:30`).toISOString();
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}+05:30`).toISOString();
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}T12:00:00+05:30`).toISOString();
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`Invalid date/time: "${raw}"`);
+  }
+  return d.toISOString();
+}
+
+/**
+ * Returns true if the given IST date/time string is in the future (beyond a 2-minute clock-skew buffer).
+ */
+export function isFutureIST(raw: string, now: Date = new Date()): boolean {
+  const iso = parseISTToISO(raw);
+  return new Date(iso).getTime() > now.getTime() + 2 * 60 * 1000;
+}
+
 export const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 
 /**

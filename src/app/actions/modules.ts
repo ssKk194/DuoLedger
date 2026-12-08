@@ -5,7 +5,7 @@ import { extractText } from "unpdf";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/workspace/get-context";
 import { rupeesToPaise } from "@/lib/ledger/math";
-import { isWithinTwoDays } from "@/lib/format";
+import { isWithinTwoDays, parseISTToISO, isFutureIST } from "@/lib/format";
 import {
   parseTrainTicketPdfText,
   type ExtractedTrainTicket,
@@ -80,6 +80,10 @@ export async function recordFundingDepositAction(values: unknown): Promise<Actio
   const supabase = await createClient();
   const amountPaise = rupeesToPaise(parsed.data.amountInr);
 
+  if (isFutureIST(parsed.data.depositDate)) {
+    return { ok: false, error: "Deposit date cannot be in the future." };
+  }
+
   let linkedTxId: string | null = null;
   if (parsed.data.accountId) {
     const { data: txId, error: txErr } = await supabase.rpc("create_transaction_atomic", {
@@ -90,7 +94,7 @@ export async function recordFundingDepositAction(values: unknown): Promise<Actio
       p_payment_channel: "netbanking",
       p_transaction_type: "income",
       p_amount_paise: amountPaise,
-      p_occurred_at: new Date(parsed.data.depositDate).toISOString(),
+      p_occurred_at: parseISTToISO(parsed.data.depositDate),
       p_category: "Parental Funding",
       p_merchant_or_source: parsed.data.source,
       p_description: `${parsed.data.source}: ${parsed.data.purpose || "Allowance deposit"}`,
@@ -254,6 +258,10 @@ export async function createOrderAction(values: unknown): Promise<ActionResult> 
       return { name: name || line, price: price || "" };
     });
 
+  if (isFutureIST(parsed.data.orderDate)) {
+    return { ok: false, error: "Order date & time cannot be in the future." };
+  }
+
   let linkedTxId: string | null = null;
   if (parsed.data.recordTransaction && parsed.data.accountId) {
     const { data: txId, error: txErr } = await supabase.rpc("create_transaction_atomic", {
@@ -264,7 +272,7 @@ export async function createOrderAction(values: unknown): Promise<ActionResult> 
       p_payment_channel: parsed.data.paymentChannel,
       p_transaction_type: "expense",
       p_amount_paise: totalPaise,
-      p_occurred_at: new Date(parsed.data.orderDate).toISOString(),
+      p_occurred_at: parseISTToISO(parsed.data.orderDate),
       p_category: parsed.data.orderCategory === "food_delivery" ? "Food Delivery" : "Shopping",
       p_merchant_or_source: parsed.data.merchant,
       p_description: `Order from ${parsed.data.merchant}`,
@@ -282,7 +290,7 @@ export async function createOrderAction(values: unknown): Promise<ActionResult> 
     created_by: ctx.user.id,
     order_category: parsed.data.orderCategory,
     merchant: parsed.data.merchant,
-    order_date: new Date(parsed.data.orderDate).toISOString(),
+    order_date: parseISTToISO(parsed.data.orderDate),
     total_paise: totalPaise,
     items,
     orderer_id: ctx.user.id,
@@ -324,7 +332,7 @@ export async function createTrainTicketAction(
       p_payment_channel: "upi",
       p_transaction_type: "expense",
       p_amount_paise: farePaise,
-      p_occurred_at: new Date(parsed.data.journeyDate).toISOString(),
+      p_occurred_at: parseISTToISO(parsed.data.journeyDate),
       p_category: "Travel & Train Tickets",
       p_merchant_or_source: "IRCTC",
       p_description: `Train ${parsed.data.trainNumber || ""} (${parsed.data.fromStation} → ${parsed.data.toStation})`,

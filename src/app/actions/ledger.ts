@@ -7,6 +7,7 @@ import {
   getFastActionContext,
 } from "@/lib/workspace/get-context";
 import { rupeesToPaise, computeTwoPersonSplits } from "@/lib/ledger/math";
+import { parseISTToISO, isFutureIST } from "@/lib/format";
 import {
   createAccountSchema,
   verifyBalanceSchema,
@@ -169,6 +170,16 @@ export async function createTransactionAction(
     };
   }
 
+  let occurredAtISO: string;
+  try {
+    if (isFutureIST(parsed.data.occurredAt)) {
+      return { ok: false, error: "Future date or time is not allowed." };
+    }
+    occurredAtISO = parseISTToISO(parsed.data.occurredAt);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
   const { data: txId, error } = await supabase.rpc("create_transaction_atomic", {
     p_workspace_id: workspaceId,
     p_actual_payer_id: userId,
@@ -177,7 +188,7 @@ export async function createTransactionAction(
     p_payment_channel: parsed.data.paymentChannel,
     p_transaction_type: parsed.data.transactionType,
     p_amount_paise: amountPaise,
-    p_occurred_at: new Date(parsed.data.occurredAt).toISOString(),
+    p_occurred_at: occurredAtISO,
     p_category: parsed.data.category,
     p_merchant_or_source: parsed.data.merchantOrSource,
     p_description: parsed.data.description,
@@ -263,6 +274,16 @@ export async function createSharedExpenseAction(
     return { ok: false, error: (e as Error).message };
   }
 
+  let occurredAtISO: string;
+  try {
+    if (isFutureIST(parsed.data.occurredAt)) {
+      return { ok: false, error: "Future date or time is not allowed." };
+    }
+    occurredAtISO = parseISTToISO(parsed.data.occurredAt);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("create_transaction_atomic", {
     p_workspace_id: ctx.workspace!.id,
@@ -272,7 +293,7 @@ export async function createSharedExpenseAction(
     p_payment_channel: parsed.data.paymentChannel,
     p_transaction_type: "shared_expense",
     p_amount_paise: amountPaise,
-    p_occurred_at: new Date(parsed.data.occurredAt).toISOString(),
+    p_occurred_at: occurredAtISO,
     p_category: parsed.data.category,
     p_merchant_or_source: parsed.data.merchantOrSource,
     p_description: parsed.data.description,
@@ -404,6 +425,16 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
     return { ok: false, error: "Loan amount must be greater than ₹0.00" };
   }
 
+  let loanDateISO: string;
+  try {
+    if (isFutureIST(parsed.data.loanDate)) {
+      return { ok: false, error: "Loan date cannot be in the future." };
+    }
+    loanDateISO = parseISTToISO(parsed.data.loanDate);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
   let linkedTxId: string | null = null;
   if (parsed.data.accountId) {
     const { data: txId, error: txErr } = await supabase.rpc(
@@ -421,7 +452,7 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
               ? "purchase_advance"
               : "loan",
         p_amount_paise: principalPaise,
-        p_occurred_at: new Date(parsed.data.loanDate).toISOString(),
+        p_occurred_at: loanDateISO,
         p_category: "Loans & Advances",
         p_merchant_or_source: "",
         p_description: parsed.data.description,

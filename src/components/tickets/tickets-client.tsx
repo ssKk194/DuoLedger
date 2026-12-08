@@ -11,7 +11,12 @@ import {
   extractTrainTicketPdfAction,
   deleteTrainTicketAction,
 } from "@/app/actions/modules";
-import { formatPaiseToINR, formatDateIST, isWithinTwoDays } from "@/lib/format";
+import {
+  formatPaiseToINR,
+  formatDateIST,
+  isWithinTwoDays,
+  getTodayISTInput,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,7 +44,7 @@ export function TicketsClient({
   const [extracting, setExtracting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayISTInput();
 
   const form = useForm<z.input<typeof createTrainTicketSchema>>({
     resolver: zodResolver(createTrainTicketSchema),
