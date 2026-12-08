@@ -60,6 +60,7 @@ export function SharedLedgerClient({
   partnerName,
   partnerUpis,
   accounts,
+  partnerAccounts,
   sharedTransactions,
 }: {
   currentUserId: string;
@@ -68,6 +69,7 @@ export function SharedLedgerClient({
   partnerName: string | null;
   partnerUpis: UpiEntry[];
   accounts: AccountRow[];
+  partnerAccounts: Array<{ id: string; label: string; account_kind: string }>;
   sharedTransactions: SharedTransactionWithSplits[];
 }) {
   const [msg, setMsg] = useState<{
@@ -103,6 +105,7 @@ export function SharedLedgerClient({
     defaultValues: {
       payerId: currentUserId,
       accountId: accounts[0]?.id ?? "",
+      destinationAccountId: partnerAccounts[0]?.id ?? "",
       paymentChannel: "upi",
       amountInr: "",
       description: "Shared ledger settlement",
@@ -580,6 +583,26 @@ export function SharedLedgerClient({
                 <select
                   id="settlePayer"
                   {...settlementForm.register("payerId")}
+                  onChange={(e) => {
+                    const nextPayer = e.target.value;
+                    settlementForm.setValue("payerId", nextPayer);
+                    if (nextPayer === currentUserId) {
+                      settlementForm.setValue("accountId", accounts[0]?.id ?? "");
+                      settlementForm.setValue(
+                        "destinationAccountId",
+                        partnerAccounts[0]?.id ?? ""
+                      );
+                    } else {
+                      settlementForm.setValue(
+                        "accountId",
+                        partnerAccounts[0]?.id ?? ""
+                      );
+                      settlementForm.setValue(
+                        "destinationAccountId",
+                        accounts[0]?.id ?? ""
+                      );
+                    }
+                  }}
                   className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                 >
                   <option value={currentUserId}>
@@ -616,25 +639,60 @@ export function SharedLedgerClient({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="settleAccount">
-                  {isSelfSettlementPayer
-                    ? "Paid from your account (deducts balance)"
-                    : "Received into your account (credits balance)"}
-                </Label>
-                <select
-                  id="settleAccount"
-                  {...settlementForm.register("accountId")}
-                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
-                >
-                  <option value="">No account adjustment</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nickname || a.account_name} (
-                      {formatPaiseToINR(a.current_balance_paise)})
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="settleAccount">
+                    {isSelfSettlementPayer
+                      ? "Paid from your account (deducts ₹)"
+                      : `Paid from ${partnerName}'s account`}
+                  </Label>
+                  <select
+                    id="settleAccount"
+                    {...settlementForm.register("accountId")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="">No account deduction</option>
+                    {isSelfSettlementPayer
+                      ? accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.nickname || a.account_name} (
+                            {formatPaiseToINR(a.current_balance_paise)})
+                          </option>
+                        ))
+                      : partnerAccounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.label} ({a.account_kind})
+                          </option>
+                        ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="settleDestAccount">
+                    {isSelfSettlementPayer
+                      ? `Pay to ${partnerName}'s account (credits ₹)`
+                      : "Received into your account (credits ₹)"}
+                  </Label>
+                  <select
+                    id="settleDestAccount"
+                    {...settlementForm.register("destinationAccountId")}
+                    className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                  >
+                    <option value="">No account credit</option>
+                    {isSelfSettlementPayer
+                      ? partnerAccounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.label} ({a.account_kind})
+                          </option>
+                        ))
+                      : accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.nickname || a.account_name} (
+                            {formatPaiseToINR(a.current_balance_paise)})
+                          </option>
+                        ))}
+                  </select>
+                </div>
               </div>
 
               <div className="space-y-1.5">

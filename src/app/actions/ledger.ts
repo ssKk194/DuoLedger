@@ -352,7 +352,7 @@ export async function createSettlementAction(
     p_workspace_id: ctx.workspace!.id,
     p_actual_payer_id: parsed.data.payerId,
     p_account_id: parsed.data.accountId || null,
-    p_destination_account_id: null,
+    p_destination_account_id: parsed.data.destinationAccountId || null,
     p_payment_channel: parsed.data.paymentChannel,
     p_transaction_type: "settlement",
     p_amount_paise: amountPaise,

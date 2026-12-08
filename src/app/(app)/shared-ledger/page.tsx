@@ -9,13 +9,16 @@ export default async function SharedLedgerPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
   const supabase = await createClient();
 
-  const [{ data: accounts }, { data: txs }, { data: splits }] =
+  const [{ data: accounts }, { data: partnerAccounts }, { data: txs }, { data: splits }] =
     await Promise.all([
       supabase
         .from("accounts")
         .select("*")
         .eq("owner_id", ctx.user.id)
         .order("created_at", { ascending: true }),
+      supabase.rpc("get_partner_settlement_accounts", {
+        p_workspace_id: ctx.workspace!.id,
+      }),
       supabase
         .from("transactions")
         .select("*")
@@ -64,6 +67,7 @@ export default async function SharedLedgerPage() {
       partnerName={ctx.partner?.display_name ?? null}
       partnerUpis={partnerUpis}
       accounts={accounts ?? []}
+      partnerAccounts={partnerAccounts ?? []}
       sharedTransactions={sharedTransactions}
     />
   );

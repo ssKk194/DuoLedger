@@ -98,6 +98,7 @@ export const createSharedExpenseSchema = z.object({
 export const createSettlementSchema = z.object({
   payerId: z.string().uuid(),
   accountId: z.string().uuid("Select an account").optional().or(z.literal("")),
+  destinationAccountId: z.string().uuid().optional().or(z.literal("")),
   paymentChannel: z.enum([
     "upi",
     "phonepe",

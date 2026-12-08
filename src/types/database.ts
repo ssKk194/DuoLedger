@@ -990,6 +990,16 @@ export interface Database {
         };
         Returns: undefined;
       };
+      get_partner_settlement_accounts: {
+        Args: {
+          p_workspace_id: string;
+        };
+        Returns: Array<{
+          id: string;
+          label: string;
+          account_kind: AccountKind;
+        }>;
+      };
       record_loan_repayment_atomic: {
         Args: {
           p_loan_id: string;
