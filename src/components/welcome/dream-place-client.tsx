@@ -39,9 +39,9 @@ const SPOTIFY_TRACKS: SpotifyEntry[] = [
   {
     id: "safar",
     title: "Safar",
-    subtitle: "Banjaare · Artist Mix",
-    spotifyType: "artist",
-    spotifyId: "7IbxsPdlYelceWNyHAor55",
+    subtitle: "Bayaan, Sherazam",
+    spotifyType: "track",
+    spotifyId: "51Ggv32i87ei9RYT0mkcVY",
     hasRainTexture: false,
   },
   {
@@ -307,7 +307,7 @@ export function DreamPlaceClient({
                   </div>
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-rose-400">
-                      Spotify · Banjaare
+                      Spotify · {currentTrack.subtitle}
                     </p>
                     <h2 className="text-base font-semibold text-white">
                       {currentTrack.title}
