@@ -27,13 +27,12 @@ export function MobileMercuryDock({
     width: 0,
   });
 
-  // Drag scrubbing state (allows sliding the glass slab directly with a finger)
   const dragRef = useRef<{
     active: boolean;
     hasMoved: boolean;
     pointerId: number | null;
     startClientX: number;
-    startPillX: number;
+    clientX: number;
     lastX: number;
     lastTime: number;
     dragX: number;
@@ -44,7 +43,7 @@ export function MobileMercuryDock({
     hasMoved: false,
     pointerId: null,
     startClientX: 0,
-    startPillX: 0,
+    clientX: 0,
     lastX: 0,
     lastTime: 0,
     dragX: 0,
@@ -54,7 +53,6 @@ export function MobileMercuryDock({
 
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
 
-  // Spring physics state (x, width, and horizontal velocity)
   const springRef = useRef({
     x: 0,
     vx: 0,
@@ -66,7 +64,6 @@ export function MobileMercuryDock({
   const [pillStyle, setPillStyle] = useState<{
     x: number;
     w: number;
-    stretch: number;
     squash: number;
   } | null>(null);
 
@@ -119,7 +116,6 @@ export function MobileMercuryDock({
       setPillStyle({
         x: nextTarget.left,
         w: nextTarget.width,
-        stretch: 0,
         squash: 1,
       });
     }
@@ -129,8 +125,8 @@ export function MobileMercuryDock({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const stiffness = 360;
-    const damping = 26;
+    const stiffness = 420;
+    const damping = 30;
 
     const tick = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.032);
@@ -139,22 +135,52 @@ export function MobileMercuryDock({
       const s = springRef.current;
       const t = targetRef.current;
       const d = dragRef.current;
+      const container = scrollContainerRef.current;
 
-      if (d.active && d.hasMoved) {
-        // Follow finger directly with velocity-based mercury stretch
-        s.x = d.dragX;
-        s.vx = d.dragVel;
+      if (d.active && d.hasMoved && container) {
+        // Continuous 60fps edge auto-scroll when finger is near or past dock edges
+        const rect = container.getBoundingClientRect();
+        const edgeZone = 48;
+        let scrollDelta = 0;
+        if (d.clientX > rect.right - edgeZone) {
+          const ratio = clamp((d.clientX - (rect.right - edgeZone)) / edgeZone, 0, 1.5);
+          scrollDelta = ratio * 520 * dt;
+        } else if (d.clientX < rect.left + edgeZone) {
+          const ratio = clamp(((rect.left + edgeZone) - d.clientX) / edgeZone, 0, 1.5);
+          scrollDelta = -ratio * 520 * dt;
+        }
+
+        if (scrollDelta !== 0) {
+          container.scrollLeft += scrollDelta;
+        }
+
+        const maxTrackX = Math.max(0, container.scrollWidth - s.w);
+        const pointerInTrack = d.clientX - rect.left + container.scrollLeft;
+        const targetDragX = clamp(pointerInTrack - s.w / 2, 0, maxTrackX);
+
+        // Smoothly track finger with subtle velocity stretch (no over-stretching)
+        d.dragX += (targetDragX - d.dragX) * 0.45;
+        d.dragVel *= 0.82;
+
+        const closest = findClosestTabHref(d.dragX + s.w / 2);
+        if (closest !== d.hoveredHref) {
+          d.hoveredHref = closest;
+          setHoveredHref(closest);
+        }
+
         const hoveredEl = d.hoveredHref ? tabRefs.current[d.hoveredHref] : null;
         const targetW = hoveredEl ? hoveredEl.offsetWidth : s.w;
         s.w += (targetW - s.w) * 0.35;
+        s.x = d.dragX;
+        s.vx = d.dragVel;
 
         const speed = Math.abs(d.dragVel);
-        const stretch = clamp(speed * 0.02, 0, 22);
-        const squash = 1 - clamp(speed * 0.00018, 0, 0.08);
+        const stretch = clamp(speed * 0.008, 0, 10);
+        const squash = 1 - clamp(speed * 0.00008, 0, 0.04);
+
         setPillStyle({
-          x: s.x - (d.dragVel > 0 ? stretch * 0.25 : stretch * 0.75),
+          x: s.x - (d.dragVel > 0 ? stretch * 0.3 : stretch * 0.7),
           w: s.w + stretch,
-          stretch,
           squash,
         });
       } else if (s.initialized && dt > 0) {
@@ -167,8 +193,8 @@ export function MobileMercuryDock({
         s.w += s.vw * dt;
 
         const speed = Math.abs(s.vx);
-        const stretch = clamp(speed * 0.025, 0, 20);
-        const squash = 1 - clamp(speed * 0.00018, 0, 0.07);
+        const stretch = clamp(speed * 0.012, 0, 12);
+        const squash = 1 - clamp(speed * 0.0001, 0, 0.04);
 
         const settled =
           Math.abs(t.left - s.x) < 0.15 &&
@@ -181,12 +207,11 @@ export function MobileMercuryDock({
           s.vx = 0;
           s.w = t.width;
           s.vw = 0;
-          setPillStyle({ x: t.left, w: t.width, stretch: 0, squash: 1 });
+          setPillStyle({ x: t.left, w: t.width, squash: 1 });
         } else {
           setPillStyle({
-            x: s.x - (s.vx > 0 ? stretch * 0.25 : stretch * 0.75),
+            x: s.x - (s.vx > 0 ? stretch * 0.3 : stretch * 0.7),
             w: s.w + stretch,
-            stretch,
             squash,
           });
         }
@@ -197,6 +222,7 @@ export function MobileMercuryDock({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -209,7 +235,7 @@ export function MobileMercuryDock({
       hasMoved: false,
       pointerId: e.pointerId,
       startClientX: e.clientX,
-      startPillX: springRef.current.x,
+      clientX: e.clientX,
       lastX: e.clientX,
       lastTime: performance.now(),
       dragX: springRef.current.x,
@@ -223,6 +249,7 @@ export function MobileMercuryDock({
     const container = scrollContainerRef.current;
     if (!d.active || !container) return;
 
+    d.clientX = e.clientX;
     const deltaFromStart = e.clientX - d.startClientX;
     if (!d.hasMoved && Math.abs(deltaFromStart) < 6) {
       return;
@@ -233,37 +260,17 @@ export function MobileMercuryDock({
       try {
         container.setPointerCapture(e.pointerId);
       } catch {
-        // ignore if unsupported
+        // ignore
       }
     }
 
     const now = performance.now();
     const dt = Math.max((now - d.lastTime) / 1000, 0.008);
     const dx = e.clientX - d.lastX;
-    d.dragVel = clamp(dx / dt, -1400, 1400);
+    const instantVel = clamp(dx / dt, -900, 900);
+    d.dragVel = d.dragVel * 0.65 + instantVel * 0.35;
     d.lastX = e.clientX;
     d.lastTime = now;
-
-    // Auto-scroll dock horizontally if dragging near edges
-    const rect = container.getBoundingClientRect();
-    const edgeZone = 42;
-    if (e.clientX > rect.right - edgeZone) {
-      container.scrollLeft += 12;
-    } else if (e.clientX < rect.left + edgeZone) {
-      container.scrollLeft -= 12;
-    }
-
-    // Position glass slab relative to container's scroll coordinates
-    const maxScrollLeft = Math.max(0, container.scrollWidth - springRef.current.w);
-    const pointerInTrack = e.clientX - rect.left + container.scrollLeft;
-    const nextX = clamp(pointerInTrack - springRef.current.w / 2, 0, maxScrollLeft);
-    d.dragX = nextX;
-
-    const closest = findClosestTabHref(nextX + springRef.current.w / 2);
-    if (closest !== d.hoveredHref) {
-      d.hoveredHref = closest;
-      setHoveredHref(closest);
-    }
   }
 
   function handlePointerEnd() {
@@ -307,7 +314,7 @@ export function MobileMercuryDock({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          className="no-scrollbar relative flex touch-pan-y select-none items-center gap-1 overflow-x-auto scroll-smooth"
+          className="no-scrollbar relative flex touch-pan-y select-none items-center gap-1 overflow-x-auto"
         >
           {/* Velocity-Stretched Mercury Drop Glass Slab */}
           {pillStyle && (
@@ -319,7 +326,6 @@ export function MobileMercuryDock({
                 transform: `translate3d(${pillStyle.x}px, 0, 0) scaleY(${pillStyle.squash})`,
               }}
             >
-              {/* Top Specular Rim Highlight */}
               <div className="mx-auto mt-1 h-[1.5px] w-1/2 rounded-full bg-white/50 blur-[0.3px]" />
             </div>
           )}
