@@ -127,9 +127,9 @@ export function AppShell({
                           setMobileOpen(false);
                         }}
                         className={cn(
-                          "flex touch-manipulation items-center justify-between rounded-lg px-2.5 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                          "flex touch-manipulation items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 lg:py-2",
                           isActive
-                            ? "bg-[#ffa98a] text-slate-950 font-semibold lg:bg-[#D9A870] lg:text-slate-950"
+                            ? "bg-[#ffa98a] text-slate-950 font-semibold shadow-xs lg:bg-[#D9A870] lg:text-slate-950"
                             : "text-slate-600 hover:bg-[#ffa98a]/12 hover:text-slate-900 lg:hover:bg-[#D9A870]/15 dark:text-slate-400 dark:hover:bg-[#ffa98a]/12 dark:lg:hover:bg-[#D9A870]/15 dark:hover:text-slate-100"
                         )}
                       >
@@ -175,9 +175,9 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-100/70 via-slate-50 to-slate-50 dark:from-slate-900/40 dark:via-slate-950 dark:to-slate-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200/75 lg:block dark:border-slate-800/80">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 

@@ -125,7 +125,11 @@ export function DashboardClient({
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Interactive Welcome Hero Card */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-950">
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/75 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.1)] sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/90">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#ffa98a] to-transparent lg:via-[#D9A870]"
+        />
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -305,10 +309,12 @@ export function DashboardClient({
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 Your Account Balances
               </CardTitle>
-              <Landmark className="h-4 w-4 text-slate-400" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ffa98a]/15 text-slate-700 lg:bg-[#D9A870]/15 dark:text-slate-300">
+                <Landmark className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="text-2xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
                 {displayINR(totalBalancePaise)}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -324,12 +330,14 @@ export function DashboardClient({
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 This Month Income / Expense
               </CardTitle>
-              <ArrowLeftRight className="h-4 w-4 text-slate-400" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ffa98a]/15 text-slate-700 lg:bg-[#D9A870]/15 dark:text-slate-300">
+                <ArrowLeftRight className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
               <div
                 className={cn(
-                  "text-2xl font-semibold tabular-nums",
+                  "text-2xl font-semibold tracking-tight tabular-nums",
                   monthNetPaise > 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : monthNetPaise < 0
@@ -355,10 +363,12 @@ export function DashboardClient({
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 Shared Net Balance
               </CardTitle>
-              <Users className="h-4 w-4 text-slate-400" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ffa98a]/15 text-slate-700 lg:bg-[#D9A870]/15 dark:text-slate-300">
+                <Users className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="text-2xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
                 {displayINR(Math.abs(netSharedPaise))}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -378,10 +388,12 @@ export function DashboardClient({
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 Outstanding Loans
               </CardTitle>
-              <HandCoins className="h-4 w-4 text-slate-400" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ffa98a]/15 text-slate-700 lg:bg-[#D9A870]/15 dark:text-slate-300">
+                <HandCoins className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="text-2xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
                 {displayINR(activeLoanOutstandingPaise)}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
