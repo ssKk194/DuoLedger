@@ -119,6 +119,44 @@ export class AmbientDreamPlayer {
     this.timer = setInterval(playNextChord, track.tempoMs);
   }
 
+  /**
+   * Plays a subtle, harmonically neutral ambient rain + warm air bed
+   * designed to sit softly underneath an original song without clashing.
+   */
+  public startAmbientBed(includeRain = true) {
+    this.stop();
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(
+      Math.max(0.0001, this.volume),
+      ctx.currentTime + 1.0
+    );
+    master.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.masterGain = master;
+
+    if (includeRain) {
+      this.startRainTexture(ctx, master);
+    }
+
+    // Ultra-gentle warm air pad (5th interval)
+    const playWarmBed = () => {
+      if (!this.ctx || !this.masterGain) return;
+      this.triggerSoftChord(this.ctx, this.masterGain, [110.0, 164.81], 5.2);
+    };
+    playWarmBed();
+    this.timer = setInterval(playWarmBed, 5000);
+  }
+
   private startRainTexture(ctx: AudioContext, destination: AudioNode) {
     const bufferSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
@@ -181,7 +219,7 @@ export class AmbientDreamPlayer {
   }
 
   public setVolume(v: number) {
-    this.volume = Math.max(0.01, Math.min(0.6, v));
+    this.volume = Math.max(0.0001, Math.min(0.6, v));
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
     }
