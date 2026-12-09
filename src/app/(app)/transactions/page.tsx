@@ -6,18 +6,24 @@ export default async function TransactionsPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
   const supabase = await createClient();
 
-  const [{ data: accounts }, { data: transactions }] = await Promise.all([
-    supabase
-      .from("accounts")
-      .select("*")
-      .eq("owner_id", ctx.user.id)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("transactions")
-      .select("*")
-      .order("occurred_at", { ascending: false })
-      .limit(100),
-  ]);
+  const [{ data: accounts }, { data: debitCards }, { data: transactions }] =
+    await Promise.all([
+      supabase
+        .from("accounts")
+        .select("*")
+        .eq("owner_id", ctx.user.id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("debit_cards")
+        .select("*")
+        .eq("owner_id", ctx.user.id)
+        .eq("status", "active"),
+      supabase
+        .from("transactions")
+        .select("*")
+        .order("occurred_at", { ascending: false })
+        .limit(100),
+    ]);
 
   const partnerUpis =
     Array.isArray(ctx.partner?.upi_ids) && ctx.partner.upi_ids.length > 0
@@ -39,6 +45,7 @@ export default async function TransactionsPage() {
       partnerName={ctx.partner?.display_name ?? null}
       partnerUpis={partnerUpis}
       accounts={accounts ?? []}
+      debitCards={debitCards ?? []}
       transactions={transactions ?? []}
       defaultVisibility={ctx.profile.default_visibility}
     />

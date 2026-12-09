@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -48,6 +48,7 @@ import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
 import type { z } from "zod";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
+type DebitCardRow = Database["public"]["Tables"]["debit_cards"]["Row"];
 type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
 type SplitRow = Database["public"]["Tables"]["transaction_splits"]["Row"];
 
@@ -65,6 +66,7 @@ export function SharedLedgerClient({
   partnerName,
   partnerUpis,
   accounts,
+  debitCards,
   partnerAccounts,
   sharedTransactions,
 }: {
@@ -74,6 +76,7 @@ export function SharedLedgerClient({
   partnerName: string | null;
   partnerUpis: UpiEntry[];
   accounts: AccountRow[];
+  debitCards: DebitCardRow[];
   partnerAccounts: Array<{ id: string; label: string; account_kind: string }>;
   sharedTransactions: SharedTransactionWithSplits[];
 }) {
@@ -119,6 +122,19 @@ export function SharedLedgerClient({
   const splitMode = expenseForm.watch("splitMode");
   const actualPayerId = expenseForm.watch("actualPayerId");
   const isSelfPayer = actualPayerId === currentUserId;
+  const selectedSharedAccountId = expenseForm.watch("accountId");
+  const sharedChannelVal = expenseForm.watch("paymentChannel");
+  const linkedSharedCards = isSelfPayer
+    ? debitCards.filter((c) => c.account_id === selectedSharedAccountId)
+    : [];
+  const hasLinkedSharedCard = linkedSharedCards.length > 0;
+
+  useEffect(() => {
+    if (!hasLinkedSharedCard && sharedChannelVal === "debit_card") {
+      expenseForm.setValue("paymentChannel", "upi");
+    }
+  }, [hasLinkedSharedCard, sharedChannelVal, expenseForm]);
+
   const settlePayerId = settlementForm.watch("payerId");
   const isSelfSettlementPayer = settlePayerId === currentUserId;
 
@@ -520,7 +536,11 @@ export function SharedLedgerClient({
                     <option value="bhim">BHIM</option>
                     <option value="samsung_pay">Samsung Pay</option>
                     <option value="whatsapp_pay">WhatsApp Pay</option>
-                    <option value="debit_card">Debit Card</option>
+                    {hasLinkedSharedCard && (
+                      <option value="debit_card">
+                        Debit Card ({linkedSharedCards.map((c) => `${c.card_name} •••• ${c.last_four}`).join(", ")})
+                      </option>
+                    )}
                     <option value="cash">Cash</option>
                   </select>
                 </div>

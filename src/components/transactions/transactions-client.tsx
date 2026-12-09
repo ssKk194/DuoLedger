@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Loader2, Lock, Users, Paperclip, FileDown, Trash2 } from "lucide-react";
@@ -34,6 +34,7 @@ import type { Database, UpiEntry } from "@/types/database";
 import type { z } from "zod";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
+type DebitCardRow = Database["public"]["Tables"]["debit_cards"]["Row"];
 type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
 type CreateTxInput = z.input<typeof createTransactionSchema>;
 
@@ -42,6 +43,7 @@ export function TransactionsClient({
   partnerName,
   partnerUpis,
   accounts,
+  debitCards,
   transactions,
   defaultVisibility,
 }: {
@@ -49,6 +51,7 @@ export function TransactionsClient({
   partnerName: string | null;
   partnerUpis: UpiEntry[];
   accounts: AccountRow[];
+  debitCards: DebitCardRow[];
   transactions: TransactionRow[];
   defaultVisibility: "private" | "shared_summary" | "fully_shared";
 }) {
@@ -83,8 +86,21 @@ export function TransactionsClient({
   });
 
   const txType = form.watch("transactionType");
+  const selectedAccountId = form.watch("accountId");
+  const paymentChannelVal = form.watch("paymentChannel");
   const amountInrVal = form.watch("amountInr");
   const descVal = form.watch("description");
+
+  const linkedCards = debitCards.filter(
+    (c) => c.account_id === selectedAccountId
+  );
+  const hasLinkedCard = linkedCards.length > 0;
+
+  useEffect(() => {
+    if (!hasLinkedCard && paymentChannelVal === "debit_card") {
+      form.setValue("paymentChannel", "upi");
+    }
+  }, [hasLinkedCard, paymentChannelVal, form]);
 
   let parsedAmountPaise = 0;
   try {
@@ -323,7 +339,11 @@ export function TransactionsClient({
                       <option value="bhim">BHIM</option>
                       <option value="samsung_pay">Samsung Pay</option>
                       <option value="whatsapp_pay">WhatsApp Pay</option>
-                      <option value="debit_card">Debit Card</option>
+                      {hasLinkedCard && (
+                        <option value="debit_card">
+                          Debit Card ({linkedCards.map((c) => `${c.card_name} •••• ${c.last_four}`).join(", ")})
+                        </option>
+                      )}
                       <option value="netbanking">Netbanking</option>
                       <option value="cash">Cash</option>
                       <option value="other">Other</option>
