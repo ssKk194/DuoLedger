@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { NAV_ITEMS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 
@@ -18,11 +19,40 @@ export function MobileMercuryDock({
   effectivePath: string;
   onSelectHref: (href: string) => void;
 }) {
+  const router = useRouter();
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const targetRef = useRef<{ left: number; width: number }>({
     left: 0,
     width: 0,
   });
+
+  // Drag scrubbing state (allows sliding the glass slab directly with a finger)
+  const dragRef = useRef<{
+    active: boolean;
+    hasMoved: boolean;
+    pointerId: number | null;
+    startClientX: number;
+    startPillX: number;
+    lastX: number;
+    lastTime: number;
+    dragX: number;
+    dragVel: number;
+    hoveredHref: string | null;
+  }>({
+    active: false,
+    hasMoved: false,
+    pointerId: null,
+    startClientX: 0,
+    startPillX: 0,
+    lastX: 0,
+    lastTime: 0,
+    dragX: 0,
+    dragVel: 0,
+    hoveredHref: null,
+  });
+
+  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
 
   // Spring physics state (x, width, and horizontal velocity)
   const springRef = useRef({
@@ -47,6 +77,22 @@ export function MobileMercuryDock({
         effectivePath.startsWith(`${item.href}/`)
     ) ?? NAV_ITEMS[0];
 
+  function findClosestTabHref(centerX: number): string {
+    let bestHref = activeItem.href;
+    let bestDist = Infinity;
+    for (const item of NAV_ITEMS) {
+      const el = tabRefs.current[item.href];
+      if (!el) continue;
+      const elCenter = el.offsetLeft + el.offsetWidth / 2;
+      const dist = Math.abs(centerX - elCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestHref = item.href;
+      }
+    }
+    return bestHref;
+  }
+
   useEffect(() => {
     const el = tabRefs.current[activeItem.href];
     if (!el) return;
@@ -54,11 +100,13 @@ export function MobileMercuryDock({
     const nextTarget = { left: el.offsetLeft, width: el.offsetWidth };
     targetRef.current = nextTarget;
 
-    el.scrollIntoView({
-      behavior: "smooth",
-      inline: "center",
-      block: "nearest",
-    });
+    if (!dragRef.current.active) {
+      el.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
 
     if (!springRef.current.initialized) {
       springRef.current = {
@@ -90,8 +138,26 @@ export function MobileMercuryDock({
 
       const s = springRef.current;
       const t = targetRef.current;
+      const d = dragRef.current;
 
-      if (s.initialized && dt > 0) {
+      if (d.active && d.hasMoved) {
+        // Follow finger directly with velocity-based mercury stretch
+        s.x = d.dragX;
+        s.vx = d.dragVel;
+        const hoveredEl = d.hoveredHref ? tabRefs.current[d.hoveredHref] : null;
+        const targetW = hoveredEl ? hoveredEl.offsetWidth : s.w;
+        s.w += (targetW - s.w) * 0.35;
+
+        const speed = Math.abs(d.dragVel);
+        const stretch = clamp(speed * 0.02, 0, 22);
+        const squash = 1 - clamp(speed * 0.00018, 0, 0.08);
+        setPillStyle({
+          x: s.x - (d.dragVel > 0 ? stretch * 0.25 : stretch * 0.75),
+          w: s.w + stretch,
+          stretch,
+          squash,
+        });
+      } else if (s.initialized && dt > 0) {
         const ax = (t.left - s.x) * stiffness - s.vx * damping;
         s.vx += ax * dt;
         s.x += s.vx * dt;
@@ -133,33 +199,134 @@ export function MobileMercuryDock({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    dragRef.current = {
+      active: true,
+      hasMoved: false,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startPillX: springRef.current.x,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      dragX: springRef.current.x,
+      dragVel: 0,
+      hoveredHref: activeItem.href,
+    };
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = dragRef.current;
+    const container = scrollContainerRef.current;
+    if (!d.active || !container) return;
+
+    const deltaFromStart = e.clientX - d.startClientX;
+    if (!d.hasMoved && Math.abs(deltaFromStart) < 6) {
+      return;
+    }
+
+    if (!d.hasMoved) {
+      d.hasMoved = true;
+      try {
+        container.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore if unsupported
+      }
+    }
+
+    const now = performance.now();
+    const dt = Math.max((now - d.lastTime) / 1000, 0.008);
+    const dx = e.clientX - d.lastX;
+    d.dragVel = clamp(dx / dt, -1400, 1400);
+    d.lastX = e.clientX;
+    d.lastTime = now;
+
+    // Auto-scroll dock horizontally if dragging near edges
+    const rect = container.getBoundingClientRect();
+    const edgeZone = 42;
+    if (e.clientX > rect.right - edgeZone) {
+      container.scrollLeft += 12;
+    } else if (e.clientX < rect.left + edgeZone) {
+      container.scrollLeft -= 12;
+    }
+
+    // Position glass slab relative to container's scroll coordinates
+    const maxScrollLeft = Math.max(0, container.scrollWidth - springRef.current.w);
+    const pointerInTrack = e.clientX - rect.left + container.scrollLeft;
+    const nextX = clamp(pointerInTrack - springRef.current.w / 2, 0, maxScrollLeft);
+    d.dragX = nextX;
+
+    const closest = findClosestTabHref(nextX + springRef.current.w / 2);
+    if (closest !== d.hoveredHref) {
+      d.hoveredHref = closest;
+      setHoveredHref(closest);
+    }
+  }
+
+  function handlePointerEnd() {
+    const d = dragRef.current;
+    if (!d.active) return;
+
+    const wasDrag = d.hasMoved;
+    const targetHref = d.hoveredHref;
+    d.active = false;
+    d.hasMoved = false;
+    setHoveredHref(null);
+
+    if (wasDrag && targetHref) {
+      const el = tabRefs.current[targetHref];
+      if (el) {
+        targetRef.current = { left: el.offsetLeft, width: el.offsetWidth };
+        el.scrollIntoView({
+          behavior: "smooth",
+          inline: "center",
+          block: "nearest",
+        });
+      }
+      if (targetHref !== pathname) {
+        onSelectHref(targetHref);
+        router.push(targetHref);
+      }
+    }
+  }
+
+  const highlightedHref = hoveredHref ?? activeItem.href;
+
   return (
     <nav
       aria-label="Mobile mercury glass navigation dock"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
     >
       <div className="pointer-events-auto mx-auto max-w-xl overflow-hidden rounded-full border border-white/15 bg-slate-950/85 p-1.5 shadow-[0_14px_40px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl saturate-150">
-        <div className="no-scrollbar relative flex items-center gap-1 overflow-x-auto scroll-smooth">
-          {/* Velocity-Stretched Mercury Drop Capsule */}
+        <div
+          ref={scrollContainerRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          className="no-scrollbar relative flex touch-pan-y select-none items-center gap-1 overflow-x-auto scroll-smooth"
+        >
+          {/* Velocity-Stretched Mercury Drop Glass Slab */}
           {pillStyle && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-white/25 bg-gradient-to-b from-white/22 via-white/12 to-white/8 shadow-[0_4px_18px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.45)] will-change-transform"
+              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-white/30 bg-gradient-to-b from-white/25 via-white/14 to-white/8 shadow-[0_4px_18px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.5)] will-change-transform"
               style={{
                 width: `${pillStyle.w}px`,
                 transform: `translate3d(${pillStyle.x}px, 0, 0) scaleY(${pillStyle.squash})`,
               }}
             >
               {/* Top Specular Rim Highlight */}
-              <div className="mx-auto mt-1 h-[1.5px] w-1/2 rounded-full bg-white/45 blur-[0.3px]" />
+              <div className="mx-auto mt-1 h-[1.5px] w-1/2 rounded-full bg-white/50 blur-[0.3px]" />
             </div>
           )}
 
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isTabActive =
-              effectivePath === item.href ||
-              effectivePath.startsWith(`${item.href}/`);
+            const isTabActive = highlightedHref === item.href;
             return (
               <Link
                 key={item.href}
@@ -168,15 +335,20 @@ export function MobileMercuryDock({
                 }}
                 href={item.href}
                 prefetch={true}
-                onClick={() => {
+                draggable={false}
+                onClick={(e) => {
+                  if (dragRef.current.hasMoved) {
+                    e.preventDefault();
+                    return;
+                  }
                   if (item.href !== pathname) {
                     onSelectHref(item.href);
                   }
                 }}
                 className={cn(
-                  "relative z-10 flex shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold tracking-tight transition-colors duration-200 active:scale-95",
+                  "relative z-10 flex shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold tracking-tight transition-transform duration-150 active:scale-95",
                   isTabActive
-                    ? "text-white"
+                    ? "scale-[1.04] text-white"
                     : "text-slate-400 hover:text-slate-200"
                 )}
               >
