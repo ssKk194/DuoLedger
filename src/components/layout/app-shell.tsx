@@ -10,6 +10,7 @@ import {
   LogOut,
   Users,
   Lock,
+  Sparkles,
 } from "lucide-react";
 import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -127,9 +128,9 @@ export function AppShell({
                           setMobileOpen(false);
                         }}
                         className={cn(
-                          "flex touch-manipulation items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 lg:py-2",
+                          "flex touch-manipulation items-center justify-between rounded-lg px-2.5 py-2.5 text-sm font-medium transition-colors lg:py-2",
                           isActive
-                            ? "bg-[#ffa98a] text-slate-950 font-semibold shadow-xs lg:bg-[#D9A870] lg:text-slate-950"
+                            ? "bg-[#ffa98a] text-slate-950 font-semibold lg:bg-[#D9A870] lg:text-slate-950"
                             : "text-slate-600 hover:bg-[#ffa98a]/12 hover:text-slate-900 lg:hover:bg-[#D9A870]/15 dark:text-slate-400 dark:hover:bg-[#ffa98a]/12 dark:lg:hover:bg-[#D9A870]/15 dark:hover:text-slate-100"
                         )}
                       >
@@ -175,9 +176,9 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-100/70 via-slate-50 to-slate-50 dark:from-slate-900/40 dark:via-slate-950 dark:to-slate-950">
+    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200/75 lg:block dark:border-slate-800/80">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
@@ -222,6 +223,14 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <Link
+              href="/welcome"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#ffa98a]/40 bg-[#ffa98a]/15 px-2.5 py-1 font-medium text-slate-800 transition-colors hover:bg-[#ffa98a]/25 lg:border-[#D9A870]/45 lg:bg-[#D9A870]/15 lg:hover:bg-[#D9A870]/25 dark:text-slate-100"
+              title="Open Dream Place"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-rose-500" />
+              <span>Dream Place</span>
+            </Link>
             <RealtimeSyncStatus />
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
               INR (₹) · IST
