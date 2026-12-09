@@ -6,10 +6,7 @@ import {
   ArrowRight,
   CloudRain,
   Disc3,
-  Link2,
   Play,
-  Plus,
-  Trash2,
 } from "lucide-react";
 import { AmbientDreamPlayer } from "@/lib/audio/ambient-synth";
 import { DynamicBridgeCanvas } from "@/components/welcome/dynamic-bridge-canvas";
@@ -25,76 +22,37 @@ interface SpotifyEntry {
   id: string;
   title: string;
   subtitle: string;
-  spotifyType: "track" | "album" | "playlist";
+  spotifyType: "track" | "album" | "playlist" | "artist";
   spotifyId: string;
   hasRainTexture?: boolean;
-  isCustom?: boolean;
 }
 
-const DEFAULT_SPOTIFY_TRACKS: SpotifyEntry[] = [
+const SPOTIFY_TRACKS: SpotifyEntry[] = [
   {
     id: "barsaat",
     title: "Barsaat",
-    subtitle: "Judaiyaan · Darshan Raval",
-    spotifyType: "album",
-    spotifyId: "5MCldCOlwx5Urapk5B3jsT",
-    hasRainTexture: true,
-  },
-  {
-    id: "banjaara",
-    title: "Banjaara",
-    subtitle: "Ek Villain · Mohammed Irfan",
+    subtitle: "Banjaare",
     spotifyType: "track",
-    spotifyId: "4eFnk661RcdOuH9ajiTO3j",
+    spotifyId: "0DpUQ3mpAGy3bYsEKVy6t5",
     hasRainTexture: true,
   },
   {
     id: "safar",
     title: "Safar",
-    subtitle: "Jab Harry Met Sejal · Pritam",
-    spotifyType: "track",
-    spotifyId: "33eJmIZa120bU2U4pG5VwE",
+    subtitle: "Banjaare · Artist Mix",
+    spotifyType: "artist",
+    spotifyId: "7IbxsPdlYelceWNyHAor55",
     hasRainTexture: false,
   },
   {
-    id: "chandni",
-    title: "Meri Chandni",
-    subtitle: "Midnight Calm · Spotify",
+    id: "bairan",
+    title: "Bairan",
+    subtitle: "Banjaare",
     spotifyType: "track",
-    spotifyId: "0LA6KOdvQMrCPlqQv3CgYD",
+    spotifyId: "0RsH8g8DxdYZgdGcod5I36",
     hasRainTexture: true,
   },
 ];
-
-const CUSTOM_SPOTIFY_STORAGE_KEY = "duoledger_dream_spotify_v1";
-
-function parseSpotifyUrl(
-  raw: string
-): { spotifyType: "track" | "album" | "playlist"; spotifyId: string } | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  // Support spotify:track:ID or https://open.spotify.com/track/ID?...
-  const uriMatch = trimmed.match(/^spotify:(track|album|playlist):([A-Za-z0-9]+)/);
-  if (uriMatch) {
-    return {
-      spotifyType: uriMatch[1] as "track" | "album" | "playlist",
-      spotifyId: uriMatch[2],
-    };
-  }
-
-  const urlMatch = trimmed.match(
-    /open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist)\/([A-Za-z0-9]+)/
-  );
-  if (urlMatch) {
-    return {
-      spotifyType: urlMatch[1] as "track" | "album" | "playlist",
-      spotifyId: urlMatch[2],
-    };
-  }
-
-  return null;
-}
 
 function getIstClockState(now: Date) {
   const hourFormatter = new Intl.DateTimeFormat("en-IN", {
@@ -126,16 +84,7 @@ export function DreamPlaceClient({
   scriptFontClassName,
 }: DreamPlaceClientProps) {
   const [now, setNow] = useState<Date | null>(null);
-  const [tracks, setTracks] = useState<SpotifyEntry[]>(DEFAULT_SPOTIFY_TRACKS);
-  const [selectedId, setSelectedId] = useState<string>(
-    DEFAULT_SPOTIFY_TRACKS[0].id
-  );
-
-  // Custom Spotify link input
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [customTitle, setCustomTitle] = useState("");
-  const [customUrl, setCustomUrl] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string>(SPOTIFY_TRACKS[0].id);
 
   // Slight ambient sound bed alongside Spotify
   const [ambientOn, setAmbientOn] = useState(false);
@@ -148,28 +97,14 @@ export function DreamPlaceClient({
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const currentTrack = useMemo(
-    () => tracks.find((t) => t.id === selectedId) ?? tracks[0],
-    [tracks, selectedId]
+    () => SPOTIFY_TRACKS.find((t) => t.id === selectedId) ?? SPOTIFY_TRACKS[0],
+    [selectedId]
   );
 
   useEffect(() => {
     setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(timer);
-  }, []);
-
-  // Load saved custom Spotify tracks from localStorage
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(CUSTOM_SPOTIFY_STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as SpotifyEntry[];
-      if (Array.isArray(saved) && saved.length > 0) {
-        setTracks([...DEFAULT_SPOTIFY_TRACKS, ...saved]);
-      }
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   useEffect(() => {
@@ -209,60 +144,6 @@ export function DreamPlaceClient({
         x: ((e.clientX - rect.left) / rect.width) * 100,
         y: ((e.clientY - rect.top) / rect.height) * 100,
       });
-    }
-  }
-
-  function handleAddSpotifyTrack(e: React.FormEvent) {
-    e.preventDefault();
-    const parsed = parseSpotifyUrl(customUrl);
-    if (!parsed) {
-      setUrlError("Paste a valid Spotify track, album, or playlist URL");
-      return;
-    }
-    setUrlError(null);
-
-    const entry: SpotifyEntry = {
-      id: `spotify-${Date.now()}`,
-      title: customTitle.trim() || "Custom Spotify",
-      subtitle: `Spotify ${parsed.spotifyType}`,
-      spotifyType: parsed.spotifyType,
-      spotifyId: parsed.spotifyId,
-      hasRainTexture: true,
-      isCustom: true,
-    };
-
-    const next = [...tracks, entry];
-    setTracks(next);
-    setSelectedId(entry.id);
-    setCustomTitle("");
-    setCustomUrl("");
-    setShowAddForm(false);
-
-    try {
-      const customOnly = next.filter((t) => t.isCustom);
-      window.localStorage.setItem(
-        CUSTOM_SPOTIFY_STORAGE_KEY,
-        JSON.stringify(customOnly)
-      );
-    } catch {
-      // ignore
-    }
-  }
-
-  function removeCustomTrack(id: string) {
-    const next = tracks.filter((t) => t.id !== id);
-    setTracks(next);
-    if (selectedId === id && next[0]) {
-      setSelectedId(next[0].id);
-    }
-    try {
-      const customOnly = next.filter((t) => t.isCustom);
-      window.localStorage.setItem(
-        CUSTOM_SPOTIFY_STORAGE_KEY,
-        JSON.stringify(customOnly)
-      );
-    } catch {
-      // ignore
     }
   }
 
@@ -426,92 +307,32 @@ export function DreamPlaceClient({
                   </div>
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-rose-400">
-                      Spotify · Direct
+                      Spotify · Banjaare
                     </p>
                     <h2 className="text-base font-semibold text-white">
                       {currentTrack.title}
                     </h2>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm((s) => !s)}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white transition hover:border-rose-400/60 hover:bg-white/15"
-                >
-                  <Plus className="h-3 w-3 text-rose-400" />
-                  <span>Spotify Link</span>
-                </button>
               </div>
 
-              {/* Optional Add Spotify URL Form */}
-              {showAddForm && (
-                <form
-                  onSubmit={handleAddSpotifyTrack}
-                  className="relative mb-3 space-y-2 rounded-2xl border border-white/15 bg-white/[0.06] p-3"
-                >
-                  <input
-                    type="text"
-                    placeholder="Song title (e.g. Barsaat)"
-                    value={customTitle}
-                    onChange={(e) => setCustomTitle(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
-                  />
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Link2 className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/40" />
-                      <input
-                        type="text"
-                        placeholder="Paste https://open.spotify.com/track/..."
-                        value={customUrl}
-                        onChange={(e) => setCustomUrl(e.target.value)}
-                        className="w-full rounded-xl border border-white/15 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400"
-                    >
-                      Add
-                    </button>
-                  </div>
-                  {urlError && (
-                    <p className="text-[11px] text-rose-400">{urlError}</p>
-                  )}
-                </form>
-              )}
-
-              {/* Track Pills */}
+              {/* Track Pills (Only 3: Barsaat, Safar, Bairan) */}
               <div className="relative mb-3 flex flex-wrap gap-1.5">
-                {tracks.map((track) => {
+                {SPOTIFY_TRACKS.map((track) => {
                   const active = track.id === currentTrack.id;
                   return (
-                    <div
+                    <button
                       key={track.id}
-                      className={`inline-flex items-center rounded-full border text-xs transition ${
+                      type="button"
+                      onClick={() => setSelectedId(track.id)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                         active
                           ? "border-rose-400/60 bg-rose-500/25 text-white shadow-[0_0_16px_rgba(244,63,94,0.3)]"
                           : "border-white/15 bg-white/[0.05] text-white/75 hover:border-white/30 hover:text-white"
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(track.id)}
-                        className="px-3 py-1.5 font-medium"
-                      >
-                        {track.title}
-                      </button>
-                      {track.isCustom && (
-                        <button
-                          type="button"
-                          onClick={() => removeCustomTrack(track.id)}
-                          aria-label={`Remove ${track.title}`}
-                          className="pr-2 text-white/50 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
+                      {track.title}
+                    </button>
                   );
                 })}
               </div>
