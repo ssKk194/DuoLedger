@@ -8,15 +8,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200",
+          "bg-[#ffa98a] text-slate-950 shadow-xs hover:bg-[#ff9670] lg:bg-[#D9A870] lg:text-slate-950 lg:hover:bg-[#cda062]",
         destructive:
           "bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-700",
         outline:
-          "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900",
+          "border border-[#ffa98a]/45 bg-white text-slate-900 hover:bg-[#ffa98a]/12 lg:border-[#D9A870]/50 lg:hover:bg-[#D9A870]/12 dark:border-[#ffa98a]/35 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-[#ffa98a]/15 dark:lg:border-[#D9A870]/40 dark:lg:hover:bg-[#D9A870]/15",
         secondary:
-          "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
+          "bg-[#ffa98a]/15 text-slate-900 hover:bg-[#ffa98a]/25 lg:bg-[#D9A870]/20 lg:hover:bg-[#D9A870]/30 dark:bg-[#ffa98a]/15 dark:text-slate-100 dark:lg:bg-[#D9A870]/20",
         ghost:
-          "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
+          "text-slate-700 hover:bg-[#ffa98a]/15 hover:text-slate-950 lg:hover:bg-[#D9A870]/15 dark:text-slate-300 dark:hover:bg-[#ffa98a]/15 dark:lg:hover:bg-[#D9A870]/15 dark:hover:text-slate-100",
         link: "text-slate-900 underline-offset-4 hover:underline dark:text-slate-100",
       },
       size: {

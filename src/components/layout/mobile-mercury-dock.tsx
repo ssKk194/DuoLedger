@@ -320,13 +320,13 @@ export function MobileMercuryDock({
           {pillStyle && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-white/30 bg-gradient-to-b from-white/25 via-white/14 to-white/8 shadow-[0_4px_18px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.5)] will-change-transform"
+              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-[#ffa98a]/45 bg-gradient-to-b from-[#ffa98a]/28 via-[#ffa98a]/14 to-white/8 shadow-[0_4px_18px_rgba(255,169,138,0.22),inset_0_1px_1px_rgba(255,220,205,0.55)] will-change-transform"
               style={{
                 width: `${pillStyle.w}px`,
                 transform: `translate3d(${pillStyle.x}px, 0, 0) scaleY(${pillStyle.squash})`,
               }}
             >
-              <div className="mx-auto mt-1 h-[1.5px] w-1/2 rounded-full bg-white/50 blur-[0.3px]" />
+              <div className="mx-auto mt-1 h-[1.5px] w-1/2 rounded-full bg-[#ffa98a]/70 blur-[0.3px]" />
             </div>
           )}
 
@@ -354,7 +354,7 @@ export function MobileMercuryDock({
                 className={cn(
                   "relative z-10 flex shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold tracking-tight transition-transform duration-150 active:scale-95",
                   isTabActive
-                    ? "scale-[1.04] text-white"
+                    ? "scale-[1.04] text-[#ffa98a]"
                     : "text-slate-400 hover:text-slate-200"
                 )}
               >

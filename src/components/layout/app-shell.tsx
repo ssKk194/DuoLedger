@@ -67,7 +67,7 @@ export function AppShell({
     <div className="flex h-full flex-col bg-white dark:bg-slate-950">
       <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ffa98a] text-slate-950 lg:bg-[#D9A870] lg:text-slate-950">
             <ShieldCheck className="h-4 w-4" />
           </div>
           <div className="leading-tight">
@@ -129,8 +129,8 @@ export function AppShell({
                         className={cn(
                           "flex touch-manipulation items-center justify-between rounded-lg px-2.5 py-2.5 text-sm font-medium transition-colors lg:py-2",
                           isActive
-                            ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
+                            ? "bg-[#ffa98a] text-slate-950 font-semibold lg:bg-[#D9A870] lg:text-slate-950"
+                            : "text-slate-600 hover:bg-[#ffa98a]/12 hover:text-slate-900 lg:hover:bg-[#D9A870]/15 dark:text-slate-400 dark:hover:bg-[#ffa98a]/12 dark:lg:hover:bg-[#D9A870]/15 dark:hover:text-slate-100"
                         )}
                       >
                         <span className="flex items-center gap-2.5">
