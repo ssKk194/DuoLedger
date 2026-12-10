@@ -320,7 +320,7 @@ export function MobileMercuryDock({
           {pillStyle && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-[#ffa98a]/45 bg-gradient-to-b from-[#ffa98a]/28 via-[#ffa98a]/14 to-white/8 shadow-[0_4px_18px_rgba(255,169,138,0.22),inset_0_1px_1px_rgba(255,220,205,0.55)] will-change-transform"
+              className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-[#ffa98a]/45 bg-linear-to-b from-[#ffa98a]/28 via-[#ffa98a]/14 to-white/8 shadow-[0_4px_18px_rgba(255,169,138,0.22),inset_0_1px_1px_rgba(255,220,205,0.55)] will-change-transform"
               style={{
                 width: `${pillStyle.w}px`,
                 transform: `translate3d(${pillStyle.x}px, 0, 0) scaleY(${pillStyle.squash})`,
