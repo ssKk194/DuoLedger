@@ -10,7 +10,6 @@ import {
   LogOut,
   Users,
   Lock,
-  Sparkles,
 } from "lucide-react";
 import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -223,14 +222,6 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <Link
-              href="/welcome"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#ffa98a]/40 bg-[#ffa98a]/15 px-2.5 py-1 font-medium text-slate-800 transition-colors hover:bg-[#ffa98a]/25 lg:border-[#D9A870]/45 lg:bg-[#D9A870]/15 lg:hover:bg-[#D9A870]/25 dark:text-slate-100"
-              title="Open Dream Place"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-rose-500" />
-              <span>Dream Place</span>
-            </Link>
             <RealtimeSyncStatus />
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
               INR (₹) · IST

@@ -16,5 +16,5 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  redirect("/welcome");
+  redirect("/dashboard");
 }
