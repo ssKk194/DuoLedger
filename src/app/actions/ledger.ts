@@ -325,13 +325,15 @@ export async function createSharedExpenseAction(
 export async function reviewSharedTransactionAction(
   transactionId: string,
   decision: "approved" | "rejected",
-  comment = ""
+  comment = "",
+  accountId?: string | null
 ): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("review_shared_transaction", {
     p_transaction_id: transactionId,
     p_decision: decision,
     p_comment: comment,
+    p_account_id: decision === "approved" ? accountId || null : null,
   });
 
   if (error) {

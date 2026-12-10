@@ -85,6 +85,10 @@ export function SharedLedgerClient({
     text: string;
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [approvalAccountByTx, setApprovalAccountByTx] = useState<
+    Record<string, string>
+  >({});
+  const activeAccounts = accounts.filter((a) => a.status === "active");
 
   const nowLocal = getNowISTInput();
 
@@ -185,11 +189,17 @@ export function SharedLedgerClient({
 
   async function handleReview(
     txId: string,
-    decision: "approved" | "rejected"
+    decision: "approved" | "rejected",
+    accountId?: string | null
   ) {
     setMsg(null);
     setReviewingId(txId);
-    const res = await reviewSharedTransactionAction(txId, decision);
+    const res = await reviewSharedTransactionAction(
+      txId,
+      decision,
+      "",
+      accountId
+    );
     if (res.ok) {
       setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
     } else {
@@ -297,6 +307,14 @@ export function SharedLedgerClient({
               const partnerSplit = tx.splits.find(
                 (s) => s.user_id === currentUserId
               );
+              const needsPayerAccount =
+                !isCreator &&
+                tx.actual_payer_id === currentUserId &&
+                !tx.account_id &&
+                activeAccounts.length > 0;
+              const selectedApproveAccount =
+                approvalAccountByTx[tx.id] ?? activeAccounts[0]?.id ?? "";
+
               return (
                 <div
                   key={tx.id}
@@ -309,15 +327,46 @@ export function SharedLedgerClient({
                       {formatPaiseToINR(partnerSplit?.share_amount_paise ?? 0)} ·{" "}
                       {formatDateTimeIST(tx.occurred_at)}
                     </p>
+                    {needsPayerAccount && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                        You paid {formatPaiseToINR(tx.amount_paise)} — select which account to deduct on approval
+                      </p>
+                    )}
                   </div>
                   {isCreator ? (
                     <Badge variant="warning">Waiting for {partnerName}</Badge>
                   ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {needsPayerAccount && (
+                        <select
+                          aria-label="Account to deduct on approval"
+                          value={selectedApproveAccount}
+                          onChange={(e) =>
+                            setApprovalAccountByTx((prev) => ({
+                              ...prev,
+                              [tx.id]: e.target.value,
+                            }))
+                          }
+                          className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        >
+                          {activeAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              Deduct: {acc.nickname || acc.account_name}
+                            </option>
+                          ))}
+                          <option value="">Don&apos;t deduct an account</option>
+                        </select>
+                      )}
                       <Button
                         size="sm"
                         disabled={reviewingId === tx.id}
-                        onClick={() => handleReview(tx.id, "approved")}
+                        onClick={() =>
+                          handleReview(
+                            tx.id,
+                            "approved",
+                            needsPayerAccount ? selectedApproveAccount || null : null
+                          )
+                        }
                       >
                         <Check className="h-3.5 w-3.5" />
                         Approve
