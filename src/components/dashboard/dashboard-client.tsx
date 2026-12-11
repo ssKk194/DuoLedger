@@ -17,7 +17,10 @@ import {
   Plus,
   Sparkles,
   Clock,
+  AlertTriangle,
+  BellRing,
 } from "lucide-react";
+import type { DueAlertLevel } from "@/lib/due-date-alerts";
 import { formatPaiseToINR } from "@/lib/format";
 import {
   Card,
@@ -74,6 +77,7 @@ export function DashboardClient({
   totalLoansCount,
   pendingReviewCount,
   pendingDeleteCount,
+  dueAlerts = [],
 }: {
   workspaceName: string;
   userDisplayName: string;
@@ -90,6 +94,15 @@ export function DashboardClient({
   totalLoansCount: number;
   pendingReviewCount: number;
   pendingDeleteCount: number;
+  dueAlerts?: Array<{
+    id: string;
+    description: string;
+    outstandingPaise: number;
+    level: DueAlertLevel;
+    badge: string;
+    title: string;
+    message: string;
+  }>;
 }) {
   const [viewMode, setViewMode] = useState<"overview" | "private" | "shared">(
     "overview"
@@ -242,7 +255,7 @@ export function DashboardClient({
               className="w-full justify-start gap-2"
             >
               <HandCoins className="h-4 w-4 text-slate-500" />
-              <span>Loans</span>
+              <span>Long-Term</span>
             </Button>
           </Link>
         </div>
@@ -295,6 +308,39 @@ export function DashboardClient({
             </Button>
           </Link>
         </Alert>
+      )}
+
+      {dueAlerts.length > 0 && (
+        <div className="space-y-2">
+          {dueAlerts.map((item) => (
+            <Alert
+              key={`dash-due-${item.id}`}
+              variant={item.level === "critical" ? "destructive" : "warning"}
+              className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+            >
+              <div className="flex items-start gap-2.5">
+                {item.level === "critical" ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <BellRing className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                <div>
+                  <p className="text-sm font-semibold">
+                    {item.title}: {item.description} (
+                    {displayINR(item.outstandingPaise)})
+                  </p>
+                  <p className="text-xs opacity-90">{item.message}</p>
+                </div>
+              </div>
+              <Link href="/loans" className="shrink-0">
+                <Button size="sm" variant="outline">
+                  {item.badge}
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            </Alert>
+          ))}
+        </div>
       )}
 
       {/* KPI Grid (Adapts smoothly to Overview / Private / Shared) */}
@@ -376,7 +422,7 @@ export function DashboardClient({
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                Outstanding Loans
+                Long-Term Payments
               </CardTitle>
               <HandCoins className="h-4 w-4 text-slate-400" />
             </CardHeader>
@@ -385,7 +431,7 @@ export function DashboardClient({
                 {displayINR(activeLoanOutstandingPaise)}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {totalLoansCount} total loan/advance record(s)
+                {totalLoansCount} total long-term payment record(s)
               </p>
             </CardContent>
           </Card>

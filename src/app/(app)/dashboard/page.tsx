@@ -5,6 +5,7 @@ import {
   computeNetSharedBalancePaise,
 } from "@/lib/ledger/math";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
+import { getDueDateAlert, type DueAlertLevel } from "@/lib/due-date-alerts";
 
 export default async function DashboardPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
@@ -60,6 +61,28 @@ export default async function DashboardPage() {
       Boolean(t.delete_requested_by) && t.delete_requested_by !== ctx.user.id
   ).length;
 
+  const dueAlerts = (loans ?? [])
+    .map((l) => {
+      const alert = getDueDateAlert({
+        dueDate: l.due_date,
+        status: l.status,
+        approvalStatus: l.approval_status,
+      });
+      if (!alert) return null;
+      return {
+        id: l.id,
+        description: l.description,
+        outstandingPaise: l.outstanding_paise,
+        level: alert.level as DueAlertLevel,
+        badge: alert.badge,
+        title: alert.title,
+        message: alert.message,
+        daysRemaining: alert.daysRemaining,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => a.daysRemaining - b.daysRemaining);
+
   return (
     <DashboardClient
       workspaceName={ctx.workspace?.name ?? "DuoLedger"}
@@ -77,6 +100,7 @@ export default async function DashboardPage() {
       totalLoansCount={(loans ?? []).length}
       pendingReviewCount={pendingReviewCount}
       pendingDeleteCount={pendingDeleteCount}
+      dueAlerts={dueAlerts}
     />
   );
 }

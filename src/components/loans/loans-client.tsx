@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { HandCoins, Loader2, CheckCircle2, Clock, Check, X } from "lucide-react";
+import { HandCoins, Loader2, CheckCircle2, Clock, Check, X, AlertTriangle, BellRing } from "lucide-react";
 import {
   createLoanSchema,
   recordLoanRepaymentSchema,
@@ -14,6 +14,7 @@ import {
   recordLoanRepaymentAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
+import { getDueDateAlert } from "@/lib/due-date-alerts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -187,9 +188,70 @@ export function LoansClient({
     )
     .reduce((s, l) => s + l.outstanding_paise, 0);
 
+  const dueAlerts = loans
+    .map((loan) => ({
+      loan,
+      alert: getDueDateAlert({
+        dueDate: loan.due_date,
+        status: loan.status,
+        approvalStatus: loan.approval_status,
+        todayIST: today,
+      }),
+    }))
+    .filter(
+      (item): item is { loan: LoanWithRepayments; alert: NonNullable<ReturnType<typeof getDueDateAlert>> } =>
+        item.alert !== null
+    )
+    .sort((a, b) => a.alert.daysRemaining - b.alert.daysRemaining);
+
   return (
     <div className="space-y-6">
       {msg && <Alert variant={msg.type}>{msg.text}</Alert>}
+
+      {/* Due Date Notifications & Critical Overdue Alerts */}
+      {dueAlerts.length > 0 && (
+        <div className="space-y-2">
+          {dueAlerts.map(({ loan, alert }) => (
+            <Alert
+              key={`due-${loan.id}`}
+              variant={
+                alert.level === "critical"
+                  ? "destructive"
+                  : alert.level === "urgent" || alert.level === "warning"
+                    ? "warning"
+                    : "default"
+              }
+              className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center"
+            >
+              <div className="flex items-start gap-2.5">
+                {alert.level === "critical" ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <BellRing className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                <div>
+                  <p className="text-sm font-semibold">
+                    {alert.title}: {loan.description} (
+                    {formatPaiseToINR(loan.outstanding_paise)})
+                  </p>
+                  <p className="text-xs opacity-90">
+                    {alert.message} · {nameFor(loan.borrower_id)} →{" "}
+                    {nameFor(loan.lender_id)}
+                  </p>
+                </div>
+              </div>
+              <Badge
+                variant={
+                  alert.level === "critical" ? "destructive" : "warning"
+                }
+                className="w-fit shrink-0"
+              >
+                {alert.badge}
+              </Badge>
+            </Alert>
+          ))}
+        </div>
+      )}
 
       <Card>
         <CardHeader className="pb-2">
@@ -394,6 +456,10 @@ export function LoansClient({
                   type="date"
                   {...loanForm.register("dueDate")}
                 />
+                <p className="text-[11px] text-slate-500">
+                  Leave empty if none. Alerts trigger 1m, 15d, 5d, 1d before
+                  &amp; critical after due date.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="interestType">Interest</Label>
@@ -519,6 +585,12 @@ export function LoansClient({
                     (loan.outstanding_paise * loan.interest_rate_bps) / 10000
                   )
                 : 0;
+            const cardDueAlert = getDueDateAlert({
+              dueDate: loan.due_date,
+              status: loan.status,
+              approvalStatus: loan.approval_status,
+              todayIST: today,
+            });
 
             return (
               <Card key={loan.id}>
@@ -552,6 +624,17 @@ export function LoansClient({
                             % {loan.interest_type}
                           </Badge>
                         )}
+                      {cardDueAlert && (
+                        <Badge
+                          variant={
+                            cardDueAlert.level === "critical"
+                              ? "destructive"
+                              : "warning"
+                          }
+                        >
+                          {cardDueAlert.badge}
+                        </Badge>
+                      )}
                     </div>
                     <CardDescription>
                       {nameFor(loan.lender_id)} paid for{" "}
