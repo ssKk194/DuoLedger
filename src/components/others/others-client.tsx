@@ -14,10 +14,13 @@ import {
   AlertTriangle,
   BellRing,
   ArrowRight,
+  Trash2,
+  Lock,
 } from "lucide-react";
 import {
   createExternalLongTermPaymentAction,
   recordExternalLongTermRepaymentAction,
+  deleteExternalLongTermPaymentAction,
 } from "@/app/actions/others";
 import { createTransactionAction } from "@/app/actions/ledger";
 import { createOrderAction, createRecurringAction } from "@/app/actions/modules";
@@ -26,6 +29,7 @@ import {
   formatDateIST,
   getTodayISTInput,
   getNowISTInput,
+  isWithinTwoDays,
 } from "@/lib/format";
 import { getDueDateAlert } from "@/lib/due-date-alerts";
 import { Button } from "@/components/ui/button";
@@ -123,6 +127,7 @@ export function OthersClient({
   const [selectedModule, setSelectedModule] =
     useState<OthersModule>("long_term");
   const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{
     type: "success" | "destructive";
     text: string;
@@ -329,6 +334,25 @@ export function OthersClient({
       setActiveExtId(null);
       setRepAmount("");
       setRepNote("");
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+  }
+
+  async function handleDeleteExternalPayment(item: ExternalLtpWithRepayments) {
+    if (
+      !window.confirm(
+        `Delete "${item.external_person_name} — ${item.description}" (${formatPaiseToINR(item.principal_paise)}) and revert linked account changes?`
+      )
+    ) {
+      return;
+    }
+    setMsg(null);
+    setDeletingId(item.id);
+    const res = await deleteExternalLongTermPaymentAction(item.id);
+    setDeletingId(null);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Deleted." });
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
@@ -1044,23 +1068,51 @@ export function OthersClient({
                     </div>
                   )}
 
-                  {isOpen && activeExtId !== item.id && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setActiveExtId(item.id);
-                        setRepKind("flexible");
-                        setRepAmount((item.outstanding_paise / 100).toFixed(2));
-                        setRepAccountId(activeAccounts[0]?.id ?? "");
-                        setRepChannel("upi");
-                        setRepNote("");
-                      }}
-                    >
-                      {item.direction === "you_gave"
-                        ? "Record payment received or waiver"
-                        : "Record payment back or waiver"}
-                    </Button>
+                  {activeExtId !== item.id && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isOpen && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setActiveExtId(item.id);
+                            setRepKind("flexible");
+                            setRepAmount(
+                              (item.outstanding_paise / 100).toFixed(2)
+                            );
+                            setRepAccountId(activeAccounts[0]?.id ?? "");
+                            setRepChannel("upi");
+                            setRepNote("");
+                          }}
+                        >
+                          {item.direction === "you_gave"
+                            ? "Record payment received or waiver"
+                            : "Record payment back or waiver"}
+                        </Button>
+                      )}
+                      {isWithinTwoDays(item.created_at) ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={deletingId === item.id}
+                          onClick={() => handleDeleteExternalPayment(item)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                          title="Delete entry (within 48 hours)"
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          Delete
+                        </Button>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Locked (&gt;48h)
+                        </Badge>
+                      )}
+                    </div>
                   )}
 
                   {activeExtId === item.id && (

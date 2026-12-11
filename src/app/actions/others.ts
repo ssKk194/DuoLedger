@@ -233,3 +233,29 @@ export async function recordExternalLongTermRepaymentAction(
         : "External instalment recorded & account updated.",
   };
 }
+
+export async function deleteExternalLongTermPaymentAction(
+  externalPaymentId: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc(
+    "delete_external_long_term_payment_atomic",
+    {
+      p_external_payment_id: externalPaymentId,
+    }
+  );
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/others");
+  revalidatePath("/loans");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: "External long-term payment deleted and account balances updated.",
+  };
+}

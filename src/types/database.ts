@@ -1147,6 +1147,12 @@ export interface Database {
         };
         Returns: string;
       };
+      delete_external_long_term_payment_atomic: {
+        Args: {
+          p_external_payment_id: string;
+        };
+        Returns: undefined;
+      };
       record_loan_repayment_atomic: {
         Args: {
           p_loan_id: string;
