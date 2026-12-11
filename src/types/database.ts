@@ -518,6 +518,82 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      external_long_term_payments: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          owner_id: string;
+          external_person_name: string;
+          direction: "you_gave" | "you_received";
+          kind: "personal" | "temp_holding" | "purchase_advance" | "other_transfer";
+          principal_paise: number;
+          outstanding_paise: number;
+          payment_date: string;
+          due_date: string | null;
+          interest_type: "none" | "monthly" | "yearly";
+          interest_rate_bps: number;
+          description: string;
+          status: "active" | "partially_repaid" | "repaid" | "waived";
+          visibility: VisibilityMode;
+          linked_transaction_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          owner_id: string;
+          external_person_name: string;
+          direction: "you_gave" | "you_received";
+          kind?: "personal" | "temp_holding" | "purchase_advance" | "other_transfer";
+          principal_paise: number;
+          outstanding_paise: number;
+          payment_date?: string;
+          due_date?: string | null;
+          interest_type?: "none" | "monthly" | "yearly";
+          interest_rate_bps?: number;
+          description: string;
+          status?: "active" | "partially_repaid" | "repaid" | "waived";
+          visibility?: VisibilityMode;
+          linked_transaction_id?: string | null;
+        };
+        Update: {
+          due_date?: string | null;
+          description?: string;
+          status?: "active" | "partially_repaid" | "repaid" | "waived";
+          outstanding_paise?: number;
+        };
+        Relationships: [];
+      };
+      external_long_term_repayments: {
+        Row: {
+          id: string;
+          external_payment_id: string;
+          created_by: string;
+          repayment_kind: RepaymentKind;
+          amount_paise: number;
+          repaid_at: string;
+          account_id: string | null;
+          payment_channel: PaymentChannel;
+          linked_transaction_id: string | null;
+          note: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          external_payment_id: string;
+          created_by: string;
+          repayment_kind?: RepaymentKind;
+          amount_paise: number;
+          repaid_at?: string;
+          account_id?: string | null;
+          payment_channel?: PaymentChannel;
+          linked_transaction_id?: string | null;
+          note?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
       budgets: {
         Row: {
           id: string;
@@ -1059,6 +1135,17 @@ export interface Database {
           label: string;
           account_kind: AccountKind;
         }>;
+      };
+      record_external_long_term_repayment_atomic: {
+        Args: {
+          p_external_payment_id: string;
+          p_repayment_kind: RepaymentKind;
+          p_amount_paise: number;
+          p_account_id?: string | null;
+          p_payment_channel?: PaymentChannel;
+          p_note?: string;
+        };
+        Returns: string;
       };
       record_loan_repayment_atomic: {
         Args: {

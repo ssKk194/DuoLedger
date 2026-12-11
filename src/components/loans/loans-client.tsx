@@ -34,6 +34,8 @@ import type { z } from "zod";
 type LoanRow = Database["public"]["Tables"]["loans"]["Row"];
 type RepaymentRow = Database["public"]["Tables"]["loan_repayments"]["Row"];
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
+type ExternalLtpRow =
+  Database["public"]["Tables"]["external_long_term_payments"]["Row"];
 
 type CreateLoanInput = z.input<typeof createLoanSchema>;
 type RecordRepaymentInput = z.input<typeof recordLoanRepaymentSchema>;
@@ -51,6 +53,7 @@ export function LoansClient({
   accounts,
   partnerAccounts,
   loans,
+  externalPayments = [],
 }: {
   currentUserId: string;
   currentUserName: string;
@@ -60,6 +63,7 @@ export function LoansClient({
   accounts: AccountRow[];
   partnerAccounts: Array<{ id: string; label: string; account_kind: string }>;
   loans: LoanWithRepayments[];
+  externalPayments?: ExternalLtpRow[];
 }) {
   const [msg, setMsg] = useState<{
     type: "success" | "destructive";
@@ -930,6 +934,50 @@ export function LoansClient({
           })
         )}
       </div>
+
+      {/* External Long-Term Payments (synced from Others) */}
+      {externalPayments.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base">
+                External Long-Term Payments ({externalPayments.length})
+              </CardTitle>
+              <CardDescription>
+                Recorded via Others for people outside this workspace
+              </CardDescription>
+            </div>
+            <a
+              href="/others"
+              className="text-xs font-medium text-slate-600 underline hover:text-slate-900 dark:text-slate-400"
+            >
+              Manage in Others
+            </a>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {externalPayments.map((ext) => (
+              <div
+                key={ext.id}
+                className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+              >
+                <div>
+                  <p className="font-medium">
+                    {ext.external_person_name} — {ext.description}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {ext.direction === "you_gave" ? "You paid" : "You received"}{" "}
+                    · {formatDateIST(ext.payment_date)} ·{" "}
+                    {ext.status.replace("_", " ")}
+                  </p>
+                </div>
+                <span className="font-semibold tabular-nums">
+                  {formatPaiseToINR(ext.outstanding_paise)}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -9,8 +9,13 @@ export default async function LoansPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
   const supabase = await createClient();
 
-  const [{ data: accounts }, { data: partnerAccounts }, { data: loans }, { data: repayments }] =
-    await Promise.all([
+  const [
+    { data: accounts },
+    { data: partnerAccounts },
+    { data: loans },
+    { data: repayments },
+    { data: externalPayments },
+  ] = await Promise.all([
       supabase
         .from("accounts")
         .select("*")
@@ -27,6 +32,10 @@ export default async function LoansPage() {
         .from("loan_repayments")
         .select("*")
         .order("repaid_at", { ascending: false }),
+      supabase
+        .from("external_long_term_payments")
+        .select("*")
+        .order("payment_date", { ascending: false }),
     ]);
 
   const repsByLoan = new Map<string, NonNullable<typeof repayments>>();
@@ -65,6 +74,7 @@ export default async function LoansPage() {
       accounts={accounts ?? []}
       partnerAccounts={partnerAccounts ?? []}
       loans={loansWithRepayments}
+      externalPayments={externalPayments ?? []}
     />
   );
 }

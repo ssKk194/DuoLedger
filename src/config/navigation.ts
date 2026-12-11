@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   BarChart3,
   Shield,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 
@@ -83,6 +84,13 @@ export const NAV_ITEMS: NavItem[] = [
     title: "Train Tickets",
     href: "/train-tickets",
     icon: TrainFront,
+    group: "modules",
+    phase: 3,
+  },
+  {
+    title: "Others",
+    href: "/others",
+    icon: Layers,
     group: "modules",
     phase: 3,
   },
