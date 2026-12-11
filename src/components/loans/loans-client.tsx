@@ -734,6 +734,7 @@ export function LoansClient({
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            const isLender = loan.lender_id === currentUserId;
                             setActiveLoanId(loan.id);
                             repaymentForm.reset({
                               loanId: loan.id,
@@ -741,21 +742,28 @@ export function LoansClient({
                               amountInr: (loan.outstanding_paise / 100).toFixed(
                                 2
                               ),
-                              accountId: activeAccounts[0]?.id ?? "",
-                              destinationAccountId:
-                                partnerAccounts[0]?.id ?? "",
+                              accountId: isLender
+                                ? (partnerAccounts[0]?.id ?? "")
+                                : (activeAccounts[0]?.id ?? ""),
+                              destinationAccountId: isLender
+                                ? (activeAccounts[0]?.id ?? "")
+                                : (partnerAccounts[0]?.id ?? ""),
                               paymentChannel: "upi",
                               note: "",
                             });
                           }}
                         >
-                          Record instalment or waiver
+                          {loan.lender_id === currentUserId
+                            ? "Record payment received or waiver"
+                            : "Record instalment payment"}
                         </Button>
                       </div>
                     </div>
                   )}
 
-                  {activeLoanId === loan.id && (
+                  {activeLoanId === loan.id && (() => {
+                    const isLender = loan.lender_id === currentUserId;
+                    return (
                     <form
                       onSubmit={repaymentForm.handleSubmit(onRecordRepayment)}
                       className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800"
@@ -772,7 +780,9 @@ export function LoansClient({
                             <option value="instalment">Instalment</option>
                             <option value="flexible">Flexible</option>
                             <option value="long_term">Long-term</option>
-                            <option value="waiver">Waiver</option>
+                            {isLender && (
+                              <option value="waiver">Waiver</option>
+                            )}
                           </select>
                         </div>
 
@@ -793,32 +803,48 @@ export function LoansClient({
                       {watchedRepaymentKind !== "waiver" && (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                           <div className="space-y-1">
-                            <Label>From your account (debit)</Label>
+                            <Label>
+                              {isLender
+                                ? `From ${partnerName}'s account (debit)`
+                                : "From your account (debit)"}
+                            </Label>
                             <select
                               {...repaymentForm.register("accountId")}
                               className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                             >
                               <option value="">No account adjustment</option>
-                              {activeAccounts.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.nickname || a.account_name}
-                                </option>
-                              ))}
+                              {(isLender ? partnerAccounts : activeAccounts).map(
+                                (a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {"label" in a
+                                      ? a.label
+                                      : a.nickname || a.account_name}
+                                  </option>
+                                )
+                              )}
                             </select>
                           </div>
 
                           <div className="space-y-1">
-                            <Label>To {partnerName}&apos;s account (credit)</Label>
+                            <Label>
+                              {isLender
+                                ? "To your account (credit)"
+                                : `To ${partnerName}'s account (credit)`}
+                            </Label>
                             <select
                               {...repaymentForm.register("destinationAccountId")}
                               className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                             >
-                              <option value="">No partner account credit</option>
-                              {partnerAccounts.map((pa) => (
-                                <option key={pa.id} value={pa.id}>
-                                  {pa.label}
-                                </option>
-                              ))}
+                              <option value="">No account credit</option>
+                              {(isLender ? activeAccounts : partnerAccounts).map(
+                                (a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {"label" in a
+                                      ? a.label
+                                      : a.nickname || a.account_name}
+                                  </option>
+                                )
+                              )}
                             </select>
                           </div>
 
@@ -863,7 +889,8 @@ export function LoansClient({
                         </Button>
                       </div>
                     </form>
-                  )}
+                    );
+                  })()}
                 </CardContent>
               </Card>
             );
