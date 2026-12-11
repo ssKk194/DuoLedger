@@ -534,7 +534,10 @@ export async function reviewLongTermPaymentAction(
   revalidatePath("/dashboard");
   return {
     ok: true,
-    message: `Long-term payment ${decision}.`,
+    message:
+      decision === "rejected"
+        ? "Long-term payment rejected and removed."
+        : "Long-term payment approved.",
   };
 }
 

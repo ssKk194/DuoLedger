@@ -1,4 +1,4 @@
--- DuoLedger: Only keep approved Long-Term Payments in history (delete rejected entries)
+-- DuoLedger: Only keep approved Long-Term Payments; delete rejected entries (and any linked transaction)
 
 create or replace function public.review_long_term_payment(
   p_loan_id uuid,
@@ -43,7 +43,7 @@ begin
     raise exception 'Invalid review decision';
   end if;
 
-  -- If rejected: remove the entry completely (and any linked transaction) so only approved history is kept
+  -- If rejected, remove the loan record and any linked transaction completely
   if p_decision = 'rejected' then
     if v_loan.linked_transaction_id is not null then
       select account_id into v_linked_acc_id
@@ -73,6 +73,7 @@ begin
       select account_id as acc_id from public.transactions where id = v_loan.linked_transaction_id and account_id is not null
     ) t;
   elsif p_account_id is not null then
+    -- Payer is approving and chose an account to deduct
     if v_loan.lender_id <> v_user_id then
       raise exception 'Only the payer can link their account on approval';
     end if;
@@ -119,7 +120,7 @@ begin
 end;
 $$;
 
--- Clean up any previously rejected long-term payments
+-- Remove any previously rejected long-term payments
 delete from public.loans where approval_status = 'rejected';
 
 NOTIFY pgrst, 'reload schema';
