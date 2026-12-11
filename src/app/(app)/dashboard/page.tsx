@@ -48,7 +48,11 @@ export default async function DashboardPage() {
       )
     : 0;
 
-  const activeLoanOutstandingPaise = (loans ?? [])
+  const approvedLoans = (loans ?? []).filter(
+    (l) => l.approval_status === "approved"
+  );
+
+  const activeLoanOutstandingPaise = approvedLoans
     .filter((l) => l.status === "active" || l.status === "partially_repaid")
     .reduce((s, l) => s + l.outstanding_paise, 0);
 
@@ -97,7 +101,7 @@ export default async function DashboardPage() {
       monthNetPaise={monthNetPaise}
       netSharedPaise={netSharedPaise}
       activeLoanOutstandingPaise={activeLoanOutstandingPaise}
-      totalLoansCount={(loans ?? []).length}
+      totalLoansCount={approvedLoans.length}
       pendingReviewCount={pendingReviewCount}
       pendingDeleteCount={pendingDeleteCount}
       dueAlerts={dueAlerts}

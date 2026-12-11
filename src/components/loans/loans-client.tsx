@@ -180,7 +180,7 @@ export function LoansClient({
     (l) => l.approval_status === "pending_review"
   );
   const confirmedLoans = loans.filter(
-    (l) => l.approval_status !== "pending_review"
+    (l) => l.approval_status === "approved"
   );
 
   const totalOutstandingPaise = confirmedLoans
