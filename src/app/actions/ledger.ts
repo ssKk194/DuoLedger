@@ -410,7 +410,7 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
   }
 
   if (parsed.data.lenderId === parsed.data.borrowerId) {
-    return { ok: false, error: "Lender and borrower must be different people." };
+    return { ok: false, error: "Payer and receiver must be different people." };
   }
 
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
@@ -424,27 +424,37 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
   }
 
   if (principalPaise <= 0) {
-    return { ok: false, error: "Loan amount must be greater than ₹0.00" };
+    return { ok: false, error: "Amount must be greater than ₹0.00" };
   }
 
   let loanDateISO: string;
   try {
     if (isFutureIST(parsed.data.loanDate)) {
-      return { ok: false, error: "Loan date cannot be in the future." };
+      return { ok: false, error: "Payment date cannot be in the future." };
     }
     loanDateISO = parseISTToISO(parsed.data.loanDate);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
 
+  const interestType = parsed.data.interestType ?? "none";
+  const interestRateBps =
+    interestType !== "none" && parsed.data.interestRatePct
+      ? Math.round(Number.parseFloat(parsed.data.interestRatePct) * 100)
+      : 0;
+
+  // Never deduct the logged-in user's bank account if the partner paid
+  const effectiveAccountId =
+    parsed.data.lenderId === ctx.user.id ? parsed.data.accountId || null : null;
+
   let linkedTxId: string | null = null;
-  if (parsed.data.accountId) {
+  if (effectiveAccountId) {
     const { data: txId, error: txErr } = await supabase.rpc(
       "create_transaction_atomic",
       {
         p_workspace_id: ctx.workspace!.id,
         p_actual_payer_id: parsed.data.lenderId,
-        p_account_id: parsed.data.accountId,
+        p_account_id: effectiveAccountId,
         p_destination_account_id: null,
         p_payment_channel: parsed.data.paymentChannel,
         p_transaction_type:
@@ -455,7 +465,7 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
               : "loan",
         p_amount_paise: principalPaise,
         p_occurred_at: loanDateISO,
-        p_category: "Loans & Advances",
+        p_category: "Long-Term Payments",
         p_merchant_or_source: "",
         p_description: parsed.data.description,
         p_note: "",
@@ -482,6 +492,9 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
     due_date: parsed.data.dueDate || null,
     repayment_schedule: parsed.data.repaymentSchedule,
     description: parsed.data.description,
+    approval_status: "pending_review",
+    interest_type: interestType,
+    interest_rate_bps: interestRateBps,
     visibility: parsed.data.visibility,
     linked_transaction_id: linkedTxId,
   });
@@ -493,7 +506,36 @@ export async function createLoanAction(values: unknown): Promise<ActionResult> {
   revalidatePath("/loans");
   revalidatePath("/accounts");
   revalidatePath("/dashboard");
-  return { ok: true, message: "Loan record created." };
+  return {
+    ok: true,
+    message: "Long-term payment recorded and sent for partner approval.",
+  };
+}
+
+export async function reviewLongTermPaymentAction(
+  loanId: string,
+  decision: "approved" | "rejected",
+  accountId?: string | null
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_long_term_payment", {
+    p_loan_id: loanId,
+    p_decision: decision,
+    p_account_id: decision === "approved" ? accountId || null : null,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/loans");
+  revalidatePath("/accounts");
+  revalidatePath("/transactions");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Long-term payment ${decision}.`,
+  };
 }
 
 export async function recordLoanRepaymentAction(
@@ -503,7 +545,7 @@ export async function recordLoanRepaymentAction(
   if (!parsed.success) {
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid repayment details",
+      error: parsed.error.issues[0]?.message ?? "Invalid payment details",
     };
   }
 
@@ -519,9 +561,16 @@ export async function recordLoanRepaymentAction(
     p_loan_id: parsed.data.loanId,
     p_repayment_kind: parsed.data.repaymentKind,
     p_amount_paise: amountPaise,
-    p_account_id: parsed.data.accountId || null,
+    p_account_id:
+      parsed.data.repaymentKind === "waiver"
+        ? null
+        : parsed.data.accountId || null,
     p_payment_channel: parsed.data.paymentChannel,
     p_note: parsed.data.note,
+    p_destination_account_id:
+      parsed.data.repaymentKind === "waiver"
+        ? null
+        : parsed.data.destinationAccountId || null,
   });
 
   if (error) {
@@ -536,8 +585,8 @@ export async function recordLoanRepaymentAction(
     ok: true,
     message:
       parsed.data.repaymentKind === "waiver"
-        ? "Debt waiver recorded."
-        : "Repayment recorded.",
+        ? "Waiver recorded."
+        : "Instalment recorded.",
   };
 }
 

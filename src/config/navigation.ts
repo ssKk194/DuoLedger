@@ -52,7 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
     phase: 2,
   },
   {
-    title: "Loans & Repayments",
+    title: "Long-Term Payments",
     href: "/loans",
     icon: HandCoins,
     group: "core",

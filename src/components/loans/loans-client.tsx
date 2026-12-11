@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { HandCoins, Loader2, CheckCircle2 } from "lucide-react";
+import { HandCoins, Loader2, CheckCircle2, Clock, Check, X } from "lucide-react";
 import {
   createLoanSchema,
   recordLoanRepaymentSchema,
 } from "@/lib/validators/ledger";
 import {
   createLoanAction,
+  reviewLongTermPaymentAction,
   recordLoanRepaymentAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
@@ -47,6 +48,7 @@ export function LoansClient({
   partnerName,
   partnerUpis,
   accounts,
+  partnerAccounts,
   loans,
 }: {
   currentUserId: string;
@@ -55,6 +57,7 @@ export function LoansClient({
   partnerName: string | null;
   partnerUpis: UpiEntry[];
   accounts: AccountRow[];
+  partnerAccounts: Array<{ id: string; label: string; account_kind: string }>;
   loans: LoanWithRepayments[];
 }) {
   const [msg, setMsg] = useState<{
@@ -62,7 +65,12 @@ export function LoansClient({
     text: string;
   } | null>(null);
   const [activeLoanId, setActiveLoanId] = useState<string | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [approvalAccountByLoan, setApprovalAccountByLoan] = useState<
+    Record<string, string>
+  >({});
 
+  const activeAccounts = accounts.filter((a) => a.status === "active");
   const today = getTodayISTInput();
 
   const loanForm = useForm<CreateLoanInput>({
@@ -76,8 +84,10 @@ export function LoansClient({
       dueDate: "",
       repaymentSchedule: "",
       description: "",
-      accountId: accounts[0]?.id ?? "",
+      accountId: activeAccounts[0]?.id ?? "",
       paymentChannel: "upi",
+      interestType: "none",
+      interestRatePct: "",
       visibility: "shared_summary",
     },
   });
@@ -88,7 +98,8 @@ export function LoansClient({
       loanId: "",
       repaymentKind: "flexible",
       amountInr: "",
-      accountId: accounts[0]?.id ?? "",
+      accountId: activeAccounts[0]?.id ?? "",
+      destinationAccountId: partnerAccounts[0]?.id ?? "",
       paymentChannel: "upi",
       note: "",
     },
@@ -98,33 +109,58 @@ export function LoansClient({
     return (
       <Alert variant="warning">
         Connect your partner in <strong>Settings &amp; Security</strong> to
-        track inter-person loans, temporary holdings, and purchase advances.
+        track long-term payments, temporary holdings, and purchase advances.
       </Alert>
     );
   }
+
+  const watchedLenderId = loanForm.watch("lenderId");
+  const watchedInterestType = loanForm.watch("interestType");
+  const watchedRepaymentKind = repaymentForm.watch("repaymentKind");
 
   async function onCreateLoan(values: CreateLoanInput) {
     setMsg(null);
     const res = await createLoanAction(values);
     if (res.ok) {
-      setMsg({ type: "success", text: res.message ?? "Loan recorded." });
+      setMsg({
+        type: "success",
+        text: res.message ?? "Long-term payment recorded.",
+      });
       loanForm.reset({
         ...loanForm.getValues(),
         principalInr: "",
         description: "",
         repaymentSchedule: "",
         dueDate: "",
+        interestType: "none",
+        interestRatePct: "",
       });
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
   }
 
+  async function handleReview(
+    loanId: string,
+    decision: "approved" | "rejected",
+    accountId?: string | null
+  ) {
+    setMsg(null);
+    setReviewingId(loanId);
+    const res = await reviewLongTermPaymentAction(loanId, decision, accountId);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
   async function onRecordRepayment(values: RecordRepaymentInput) {
     setMsg(null);
     const res = await recordLoanRepaymentAction(values);
     if (res.ok) {
-      setMsg({ type: "success", text: res.message ?? "Repayment recorded." });
+      setMsg({ type: "success", text: res.message ?? "Payment recorded." });
       setActiveLoanId(null);
       repaymentForm.reset();
     } else {
@@ -136,8 +172,19 @@ export function LoansClient({
     return userId === currentUserId ? currentUserName : partnerName!;
   }
 
-  const totalOutstandingPaise = loans
-    .filter((l) => l.status === "active" || l.status === "partially_repaid")
+  const pendingForReview = loans.filter(
+    (l) => l.approval_status === "pending_review"
+  );
+  const confirmedLoans = loans.filter(
+    (l) => l.approval_status !== "pending_review"
+  );
+
+  const totalOutstandingPaise = confirmedLoans
+    .filter(
+      (l) =>
+        l.approval_status === "approved" &&
+        (l.status === "active" || l.status === "partially_repaid")
+    )
     .reduce((s, l) => s + l.outstanding_paise, 0);
 
   return (
@@ -147,7 +194,7 @@ export function LoansClient({
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-slate-500">
-            Total Active Outstanding Loans &amp; Advances
+            Total Active Long-Term Payments
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -155,19 +202,127 @@ export function LoansClient({
             {formatPaiseToINR(totalOutstandingPaise)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Loans and repayments do not distort income or expense totals.
+            Long-term payments and instalments do not distort income or expense
+            totals.
           </p>
         </CardContent>
       </Card>
+
+      {/* Pending Review Queue (same as Shared Ledger) */}
+      {pendingForReview.length > 0 && (
+        <Card className="border-amber-200 dark:border-amber-900/60">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="h-4 w-4 text-amber-600" />
+              Pending Review ({pendingForReview.length})
+            </CardTitle>
+            <CardDescription>
+              Pending long-term payments await partner approval before entering
+              confirmed balances.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pendingForReview.map((loan) => {
+              const isCreator = loan.created_by === currentUserId;
+              const needsPayerAccount =
+                !isCreator &&
+                loan.lender_id === currentUserId &&
+                !loan.linked_transaction_id &&
+                activeAccounts.length > 0;
+              const selectedApproveAccount =
+                approvalAccountByLoan[loan.id] ?? activeAccounts[0]?.id ?? "";
+
+              return (
+                <div
+                  key={loan.id}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-800"
+                >
+                  <div className="space-y-0.5 text-sm">
+                    <p className="font-medium">{loan.description}</p>
+                    <p className="text-xs text-slate-500">
+                      {nameFor(loan.lender_id)} paid for{" "}
+                      {nameFor(loan.borrower_id)} ·{" "}
+                      {formatPaiseToINR(loan.principal_paise)} ·{" "}
+                      {formatDateIST(loan.loan_date)}
+                      {loan.interest_type !== "none" && loan.interest_rate_bps > 0
+                        ? ` · ${(loan.interest_rate_bps / 100).toFixed(2).replace(/\.00$/, "")}% ${loan.interest_type}`
+                        : ""}
+                    </p>
+                    {needsPayerAccount && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                        You paid {formatPaiseToINR(loan.principal_paise)} —
+                        select which account to deduct on approval
+                      </p>
+                    )}
+                  </div>
+
+                  {isCreator ? (
+                    <Badge variant="warning">Waiting for {partnerName}</Badge>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {needsPayerAccount && (
+                        <select
+                          aria-label="Account to deduct on approval"
+                          value={selectedApproveAccount}
+                          onChange={(e) =>
+                            setApprovalAccountByLoan((prev) => ({
+                              ...prev,
+                              [loan.id]: e.target.value,
+                            }))
+                          }
+                          className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        >
+                          {activeAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              Deduct: {acc.nickname || acc.account_name}
+                            </option>
+                          ))}
+                          <option value="">Don&apos;t deduct an account</option>
+                        </select>
+                      )}
+                      <Button
+                        size="sm"
+                        disabled={reviewingId === loan.id}
+                        onClick={() =>
+                          handleReview(
+                            loan.id,
+                            "approved",
+                            needsPayerAccount
+                              ? selectedApproveAccount || null
+                              : null
+                          )
+                        }
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reviewingId === loan.id}
+                        onClick={() => handleReview(loan.id, "rejected")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <HandCoins className="h-4 w-4" />
-            Record Loan or Advance
+            Record Long-Term Payment
           </CardTitle>
           <CardDescription>
-            Supports standard loans, temporary money holdings, and purchase advances.
+            Supports personal long-term payments, temporary money holdings, and
+            purchase advances with optional monthly or yearly interest.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -183,15 +338,17 @@ export function LoansClient({
                   {...loanForm.register("loanKind")}
                   className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                 >
-                  <option value="loan">Personal Loan</option>
+                  <option value="loan">Personal</option>
                   <option value="temp_holding">Temporary Money Holding</option>
                   <option value="purchase_advance">Purchase Advance</option>
-                  <option value="other_transfer">Other Inter-Person Transfer</option>
+                  <option value="other_transfer">
+                    Other Inter-Person Transfer
+                  </option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="lenderId">Lender (who gave)</Label>
+                <Label htmlFor="lenderId">Paid by (who gave)</Label>
                 <select
                   id="lenderId"
                   {...loanForm.register("lenderId")}
@@ -220,9 +377,9 @@ export function LoansClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div className="space-y-1.5">
-                <Label htmlFor="loanDate">Loan date</Label>
+                <Label htmlFor="loanDate">Payment date</Label>
                 <Input
                   id="loanDate"
                   type="date"
@@ -239,16 +396,43 @@ export function LoansClient({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="repaymentSchedule">Schedule (optional)</Label>
-                <Input
-                  id="repaymentSchedule"
-                  placeholder="Monthly ₹500, Flexible..."
-                  {...loanForm.register("repaymentSchedule")}
-                />
+                <Label htmlFor="interestType">Interest</Label>
+                <select
+                  id="interestType"
+                  {...loanForm.register("interestType")}
+                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                >
+                  <option value="none">No interest</option>
+                  <option value="monthly">Monthly (%)</option>
+                  <option value="yearly">Yearly (%)</option>
+                </select>
               </div>
+              {watchedInterestType !== "none" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="interestRatePct">
+                    {watchedInterestType === "monthly"
+                      ? "Monthly Rate (%)"
+                      : "Yearly Rate (%)"}
+                  </Label>
+                  <Input
+                    id="interestRatePct"
+                    placeholder="e.g. 2.5"
+                    {...loanForm.register("interestRatePct")}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="repaymentSchedule">Schedule (optional)</Label>
+                  <Input
+                    id="repaymentSchedule"
+                    placeholder="Monthly ₹500, Flexible..."
+                    {...loanForm.register("repaymentSchedule")}
+                  />
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="loanDesc">Description</Label>
                 <Input
@@ -257,67 +441,128 @@ export function LoansClient({
                   {...loanForm.register("description")}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="loanAccount">Source account (optional)</Label>
-                <select
-                  id="loanAccount"
-                  {...loanForm.register("accountId")}
-                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
-                >
-                  <option value="">No account balance adjustment</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nickname || a.account_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+
+              {watchedLenderId === currentUserId ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="loanAccount">From your account</Label>
+                    <select
+                      id="loanAccount"
+                      {...loanForm.register("accountId")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="">No account balance adjustment</option>
+                      {activeAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nickname || a.account_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="loanChannel">Payment channel</Label>
+                    <select
+                      id="loanChannel"
+                      {...loanForm.register("paymentChannel")}
+                      className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                    >
+                      <option value="upi">UPI</option>
+                      <option value="phonepe">PhonePe</option>
+                      <option value="bhim">BHIM</option>
+                      <option value="samsung_pay">Samsung Pay</option>
+                      <option value="whatsapp_pay">WhatsApp Pay</option>
+                      <option value="debit_card">Debit Card</option>
+                      <option value="netbanking">NetBanking</option>
+                      <option value="cash">Cash</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Source account</Label>
+                  <p className="flex h-9 items-center rounded-lg border border-dashed border-slate-200 px-3 text-xs text-slate-500 dark:border-slate-800">
+                    {partnerName} paid — they will pick which account to deduct
+                    when approving.
+                  </p>
+                </div>
+              )}
             </div>
 
             <Button type="submit" disabled={loanForm.formState.isSubmitting}>
               {loanForm.formState.isSubmitting && (
                 <Loader2 className="h-4 w-4 animate-spin" />
               )}
-              Record loan
+              Record long-term payment
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      {/* Loans List */}
+      {/* Long-Term Payments List */}
       <div className="space-y-4">
-        {loans.length === 0 ? (
+        {confirmedLoans.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-slate-500">
-              No loans or advances recorded yet.
+              No confirmed long-term payments recorded yet.
             </CardContent>
           </Card>
         ) : (
-          loans.map((loan) => {
+          confirmedLoans.map((loan) => {
+            const isApproved = loan.approval_status === "approved";
             const isOpen =
-              loan.status === "active" || loan.status === "partially_repaid";
+              isApproved &&
+              (loan.status === "active" || loan.status === "partially_repaid");
+            const periodicInterestPaise =
+              loan.interest_type !== "none" && loan.interest_rate_bps > 0
+                ? Math.round(
+                    (loan.outstanding_paise * loan.interest_rate_bps) / 10000
+                  )
+                : 0;
+
             return (
               <Card key={loan.id}>
                 <CardHeader className="flex flex-col justify-between gap-2 pb-3 sm:flex-row sm:items-center">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <CardTitle className="text-base">
                         {loan.description}
                       </CardTitle>
-                      <Badge
-                        variant={
-                          loan.status === "repaid" || loan.status === "waived"
-                            ? "shared"
-                            : "warning"
-                        }
-                      >
-                        {loan.status.replace("_", " ")}
-                      </Badge>
+                      {!isApproved ? (
+                        <Badge variant="destructive">
+                          {loan.approval_status}
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant={
+                            loan.status === "repaid" || loan.status === "waived"
+                              ? "shared"
+                              : "warning"
+                          }
+                        >
+                          {loan.status.replace("_", " ")}
+                        </Badge>
+                      )}
+                      {loan.interest_type !== "none" &&
+                        loan.interest_rate_bps > 0 && (
+                          <Badge variant="private">
+                            {(loan.interest_rate_bps / 100)
+                              .toFixed(2)
+                              .replace(/\.00$/, "")}
+                            % {loan.interest_type}
+                          </Badge>
+                        )}
                     </div>
                     <CardDescription>
-                      {nameFor(loan.lender_id)} lent to{" "}
-                      {nameFor(loan.borrower_id)} · {formatDateIST(loan.loan_date)}
-                      {loan.due_date ? ` · Due ${formatDateIST(loan.due_date)}` : ""}
+                      {nameFor(loan.lender_id)} paid for{" "}
+                      {nameFor(loan.borrower_id)} ·{" "}
+                      {formatDateIST(loan.loan_date)}
+                      {loan.due_date
+                        ? ` · Due ${formatDateIST(loan.due_date)}`
+                        : ""}
+                      {periodicInterestPaise > 0
+                        ? ` · Est. interest: ${formatPaiseToINR(periodicInterestPaise)}/${loan.interest_type === "monthly" ? "mo" : "yr"}`
+                        : ""}
                     </CardDescription>
                   </div>
 
@@ -336,7 +581,7 @@ export function LoansClient({
                   {loan.repayments.length > 0 && (
                     <div className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
                       <p className="font-semibold text-slate-600 dark:text-slate-300">
-                        Repayment &amp; Waiver History
+                        Instalment &amp; Waiver History
                       </p>
                       {loan.repayments.map((rep) => (
                         <div
@@ -346,8 +591,8 @@ export function LoansClient({
                           <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                             {rep.repayment_kind === "waiver"
-                              ? "Debt Forgiveness / Waiver"
-                              : `${rep.repayment_kind} repayment`}
+                              ? "Waiver"
+                              : `${rep.repayment_kind.replace("_", " ")} payment`}
                             {rep.note ? ` — ${rep.note}` : ""}
                           </span>
                           <span className="font-medium tabular-nums">
@@ -366,7 +611,7 @@ export function LoansClient({
                             recipientName={partnerName}
                             upiList={partnerUpis}
                             amountPaise={loan.outstanding_paise}
-                            note={`Loan: ${loan.description}`}
+                            note={`Long-Term Payment: ${loan.description}`}
                           />
                         )}
                       <div className="flex flex-wrap gap-2">
@@ -378,14 +623,18 @@ export function LoansClient({
                             repaymentForm.reset({
                               loanId: loan.id,
                               repaymentKind: "flexible",
-                              amountInr: (loan.outstanding_paise / 100).toFixed(2),
-                              accountId: accounts[0]?.id ?? "",
+                              amountInr: (loan.outstanding_paise / 100).toFixed(
+                                2
+                              ),
+                              accountId: activeAccounts[0]?.id ?? "",
+                              destinationAccountId:
+                                partnerAccounts[0]?.id ?? "",
                               paymentChannel: "upi",
                               note: "",
                             });
                           }}
                         >
-                          Record repayment or waiver
+                          Record instalment or waiver
                         </Button>
                       </div>
                     </div>
@@ -398,19 +647,17 @@ export function LoansClient({
                     >
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div className="space-y-1">
-                          <Label>Repayment type</Label>
+                          <Label>Payment type</Label>
                           <select
                             {...repaymentForm.register("repaymentKind")}
                             className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
                           >
-                            <option value="quick">Quick Repayment</option>
-                            <option value="full">Full Repayment</option>
+                            <option value="quick">Quick Payment</option>
+                            <option value="full">Full Payment</option>
                             <option value="instalment">Instalment</option>
                             <option value="flexible">Flexible</option>
                             <option value="long_term">Long-term</option>
-                            <option value="waiver">
-                              Debt Forgiveness / Waiver
-                            </option>
+                            <option value="waiver">Waiver</option>
                           </select>
                         </div>
 
@@ -427,6 +674,58 @@ export function LoansClient({
                           />
                         </div>
                       </div>
+
+                      {watchedRepaymentKind !== "waiver" && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="space-y-1">
+                            <Label>From your account (debit)</Label>
+                            <select
+                              {...repaymentForm.register("accountId")}
+                              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                            >
+                              <option value="">No account adjustment</option>
+                              {activeAccounts.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.nickname || a.account_name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label>To {partnerName}&apos;s account (credit)</Label>
+                            <select
+                              {...repaymentForm.register("destinationAccountId")}
+                              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                            >
+                              <option value="">No partner account credit</option>
+                              {partnerAccounts.map((pa) => (
+                                <option key={pa.id} value={pa.id}>
+                                  {pa.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label>Payment channel</Label>
+                            <select
+                              {...repaymentForm.register("paymentChannel")}
+                              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+                            >
+                              <option value="upi">UPI</option>
+                              <option value="phonepe">PhonePe</option>
+                              <option value="bhim">BHIM</option>
+                              <option value="samsung_pay">Samsung Pay</option>
+                              <option value="whatsapp_pay">WhatsApp Pay</option>
+                              <option value="debit_card">Debit Card</option>
+                              <option value="netbanking">NetBanking</option>
+                              <option value="cash">Cash</option>
+                              <option value="other">Other</option>
+                            </select>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-2">
                         <Button

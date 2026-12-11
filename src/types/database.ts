@@ -445,6 +445,9 @@ export interface Database {
           repayment_schedule: string;
           description: string;
           status: LoanStatus;
+          approval_status: "pending_review" | "approved" | "rejected";
+          interest_type: "none" | "monthly" | "yearly";
+          interest_rate_bps: number;
           visibility: VisibilityMode;
           linked_transaction_id: string | null;
           created_at: string;
@@ -464,6 +467,9 @@ export interface Database {
           repayment_schedule?: string;
           description: string;
           status?: LoanStatus;
+          approval_status?: "pending_review" | "approved" | "rejected";
+          interest_type?: "none" | "monthly" | "yearly";
+          interest_rate_bps?: number;
           visibility?: VisibilityMode;
           linked_transaction_id?: string | null;
         };
@@ -472,6 +478,9 @@ export interface Database {
           repayment_schedule?: string;
           description?: string;
           status?: LoanStatus;
+          approval_status?: "pending_review" | "approved" | "rejected";
+          interest_type?: "none" | "monthly" | "yearly";
+          interest_rate_bps?: number;
           outstanding_paise?: number;
         };
         Relationships: [];
@@ -961,6 +970,15 @@ export interface Database {
           p_transaction_id: string;
           p_decision: TransactionStatus;
           p_comment?: string;
+          p_account_id?: string | null;
+        };
+        Returns: undefined;
+      };
+      review_long_term_payment: {
+        Args: {
+          p_loan_id: string;
+          p_decision: "approved" | "rejected";
+          p_account_id?: string | null;
         };
         Returns: undefined;
       };
@@ -1008,6 +1026,7 @@ export interface Database {
           p_account_id: string | null;
           p_payment_channel: PaymentChannel;
           p_note?: string;
+          p_destination_account_id?: string | null;
         };
         Returns: string;
       };

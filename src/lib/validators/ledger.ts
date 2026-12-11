@@ -142,6 +142,13 @@ export const createLoanSchema = z.object({
     "cash",
     "other",
   ]),
+  interestType: z.enum(["none", "monthly", "yearly"]).default("none"),
+  interestRatePct: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, "Enter a valid interest %")
+    .optional()
+    .or(z.literal("")),
   visibility: z.enum(["private", "shared_summary", "fully_shared"]),
 });
 
@@ -160,6 +167,7 @@ export const recordLoanRepaymentSchema = z.object({
     .trim()
     .regex(/^\d+(\.\d{1,2})?$/, "Enter a positive INR amount"),
   accountId: z.string().uuid().optional().or(z.literal("")),
+  destinationAccountId: z.string().uuid().optional().or(z.literal("")),
   paymentChannel: z.enum([
     "upi",
     "phonepe",
