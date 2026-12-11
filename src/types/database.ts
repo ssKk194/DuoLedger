@@ -328,6 +328,10 @@ export interface Database {
           delete_requested_by: string | null;
           delete_requested_at: string | null;
           delete_reason: string;
+          unlocked_until: string | null;
+          unlock_requested_by: string | null;
+          unlock_reason: string;
+          unlock_requested_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -1005,6 +1009,37 @@ export interface Database {
       delete_personal_transaction_atomic: {
         Args: {
           p_transaction_id: string;
+        };
+        Returns: undefined;
+      };
+      unlock_personal_transaction: {
+        Args: {
+          p_transaction_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
+      request_shared_transaction_unlock: {
+        Args: {
+          p_transaction_id: string;
+          p_reason: string;
+        };
+        Returns: undefined;
+      };
+      review_shared_transaction_unlock: {
+        Args: {
+          p_transaction_id: string;
+          p_approve: boolean;
+        };
+        Returns: undefined;
+      };
+      update_unlocked_transaction_atomic: {
+        Args: {
+          p_transaction_id: string;
+          p_amount_paise: number;
+          p_description: string;
+          p_category?: string | null;
+          p_note?: string | null;
         };
         Returns: undefined;
       };

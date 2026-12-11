@@ -3,12 +3,14 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Loader2, Lock, Users, Paperclip, FileDown, Trash2 } from "lucide-react";
+import { Plus, Loader2, Lock, Unlock, Pencil, Users, Paperclip, FileDown, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createTransactionSchema } from "@/lib/validators/ledger";
 import {
   createTransactionAction,
   deleteTransactionAction,
+  unlockPersonalTransactionAction,
+  updateUnlockedTransactionAction,
 } from "@/app/actions/ledger";
 import {
   formatPaiseToINR,
@@ -63,6 +65,13 @@ export function TransactionsClient({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const [editingTx, setEditingTx] = useState<{
+    id: string;
+    description: string;
+    amountInr: string;
+  } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [payingPartnerUpi, setPayingPartnerUpi] = useState(false);
 
   const nowLocal = getNowISTInput();
@@ -205,6 +214,48 @@ export function TransactionsClient({
       setMsg({ type: "destructive", text: res.error });
     }
     setDeletingId(null);
+  }
+
+  async function handleUnlockTransaction(tx: TransactionRow) {
+    const reason = window.prompt(
+      `Unlock "${tx.description}" for 30 minutes to edit or delete?\nEnter a short reason (logged in audit history):`
+    );
+    if (!reason || reason.trim().length < 3) {
+      if (reason !== null) {
+        setMsg({
+          type: "destructive",
+          text: "Please enter a reason of at least 3 characters.",
+        });
+      }
+      return;
+    }
+    setMsg(null);
+    setUnlockingId(tx.id);
+    const res = await unlockPersonalTransactionAction(tx.id, reason.trim());
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Unlocked for 30 minutes." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setUnlockingId(null);
+  }
+
+  async function handleSaveEdit() {
+    if (!editingTx) return;
+    setMsg(null);
+    setSavingEdit(true);
+    const res = await updateUnlockedTransactionAction({
+      transactionId: editingTx.id,
+      amountInr: editingTx.amountInr,
+      description: editingTx.description,
+    });
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Transaction updated." });
+      setEditingTx(null);
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setSavingEdit(false);
   }
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -502,25 +553,81 @@ export function TransactionsClient({
                       tx.transaction_type === "shared_expense" ||
                       tx.transaction_type === "settlement" ||
                       tx.transaction_type === "reimbursement";
-                    const canDelete =
+                    const isTemporarilyUnlocked = Boolean(
+                      tx.unlocked_until &&
+                        new Date(tx.unlocked_until).getTime() > Date.now()
+                    );
+                    const canModify =
                       tx.created_by === currentUserId &&
                       !isSharedType &&
-                      isWithinTwoDays(tx.created_at);
+                      (isWithinTwoDays(tx.created_at) || isTemporarilyUnlocked);
+                    const canRequestUnlock =
+                      tx.created_by === currentUserId &&
+                      !isSharedType &&
+                      !canModify;
+                    const isEditing = editingTx?.id === tx.id;
                     return (
                       <tr key={tx.id}>
                         <td className="py-3 pr-3 whitespace-nowrap text-xs text-slate-500">
                           {formatDateTimeIST(tx.occurred_at)}
                         </td>
                         <td className="py-3 pr-3">
-                          <p className="font-medium text-slate-900 dark:text-slate-100">
-                            {tx.description}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {tx.category}
-                            {tx.merchant_or_source
-                              ? ` · ${tx.merchant_or_source}`
-                              : ""}
-                          </p>
+                          {isEditing ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Input
+                                value={editingTx.description}
+                                onChange={(e) =>
+                                  setEditingTx({
+                                    ...editingTx,
+                                    description: e.target.value,
+                                  })
+                                }
+                                className="h-7 w-40 text-xs"
+                                placeholder="Description"
+                              />
+                              <Input
+                                value={editingTx.amountInr}
+                                onChange={(e) =>
+                                  setEditingTx({
+                                    ...editingTx,
+                                    amountInr: e.target.value,
+                                  })
+                                }
+                                className="h-7 w-24 text-xs"
+                                placeholder="Amount"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={savingEdit}
+                                onClick={handleSaveEdit}
+                                className="h-7 px-2 text-xs"
+                              >
+                                {savingEdit ? "Saving..." : "Save"}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingTx(null)}
+                                className="h-7 px-2 text-xs"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="font-medium text-slate-900 dark:text-slate-100">
+                                {tx.description}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {tx.category}
+                                {tx.merchant_or_source
+                                  ? ` · ${tx.merchant_or_source}`
+                                  : ""}
+                              </p>
+                            </>
+                          )}
                           {tx.attachment_path && (
                             <button
                               type="button"
@@ -569,21 +676,60 @@ export function TransactionsClient({
                           {formatPaiseToINR(tx.amount_paise)}
                         </td>
                         <td className="py-3 pl-3 text-right">
-                          {canDelete ? (
+                          {canModify ? (
+                            <div className="inline-flex items-center gap-1">
+                              {isTemporarilyUnlocked && (
+                                <Badge variant="warning" className="text-[10px]">
+                                  Unlocked 30m
+                                </Badge>
+                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setEditingTx({
+                                    id: tx.id,
+                                    description: tx.description,
+                                    amountInr: (tx.amount_paise / 100).toFixed(2),
+                                  })
+                                }
+                                title="Edit transaction"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={deletingId === tx.id}
+                                onClick={() => handleDeleteTransaction(tx)}
+                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                                title="Delete transaction"
+                              >
+                                {deletingId === tx.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            </div>
+                          ) : canRequestUnlock ? (
                             <Button
                               type="button"
                               size="sm"
-                              variant="ghost"
-                              disabled={deletingId === tx.id}
-                              onClick={() => handleDeleteTransaction(tx)}
-                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
-                              title="Delete recent transaction (within 48 hours)"
+                              variant="outline"
+                              disabled={unlockingId === tx.id}
+                              onClick={() => handleUnlockTransaction(tx)}
+                              className="h-7 gap-1 px-2 text-xs"
+                              title="Locked after 48 hours — click to unlock for 30 minutes with a reason"
                             >
-                              {deletingId === tx.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              {unlockingId === tx.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
                               ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Unlock className="h-3 w-3" />
                               )}
+                              Unlock
                             </Button>
                           ) : (
                             <Badge variant="secondary" className="gap-1">

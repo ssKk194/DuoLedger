@@ -11,7 +11,8 @@ import {
   ArrowRightLeft,
   Clock,
   Trash2,
-  Lock,
+  Unlock,
+  Pencil,
 } from "lucide-react";
 import {
   createSharedExpenseSchema,
@@ -23,6 +24,9 @@ import {
   createSettlementAction,
   requestSharedTransactionDeleteAction,
   reviewSharedTransactionDeleteAction,
+  requestSharedUnlockAction,
+  reviewSharedUnlockAction,
+  updateUnlockedTransactionAction,
 } from "@/app/actions/ledger";
 import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
 import {
@@ -85,6 +89,12 @@ export function SharedLedgerClient({
     text: string;
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [editingTx, setEditingTx] = useState<{
+    id: string;
+    description: string;
+    amountInr: string;
+  } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [approvalAccountByTx, setApprovalAccountByTx] = useState<
     Record<string, string>
   >({});
@@ -152,6 +162,9 @@ export function SharedLedgerClient({
   const pendingDeleteRequests = sharedTransactions.filter(
     (t) => Boolean(t.delete_requested_by)
   );
+  const pendingUnlockRequests = sharedTransactions.filter(
+    (t) => Boolean(t.unlock_requested_by)
+  );
 
   async function onCreateSharedExpense(values: SharedExpenseInput) {
     setMsg(null);
@@ -206,6 +219,60 @@ export function SharedLedgerClient({
       setMsg({ type: "destructive", text: res.error });
     }
     setReviewingId(null);
+  }
+
+  async function handleRequestUnlock(tx: SharedTransactionWithSplits) {
+    const reason = window.prompt(
+      `Request 30-minute unlock for "${tx.description}"?\n${partnerName} will need to approve this unlock.\nEnter reason:`
+    );
+    if (!reason || reason.trim().length < 3) {
+      if (reason !== null) {
+        setMsg({
+          type: "destructive",
+          text: "Please enter a reason of at least 3 characters.",
+        });
+      }
+      return;
+    }
+    setMsg(null);
+    setReviewingId(tx.id);
+    const res = await requestSharedUnlockAction(tx.id, reason.trim());
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Unlock requested." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
+  async function handleReviewUnlock(txId: string, approve: boolean) {
+    setMsg(null);
+    setReviewingId(txId);
+    const res = await reviewSharedUnlockAction(txId, approve);
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Updated." });
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setReviewingId(null);
+  }
+
+  async function handleSaveSharedEdit() {
+    if (!editingTx) return;
+    setMsg(null);
+    setSavingEdit(true);
+    const res = await updateUnlockedTransactionAction({
+      transactionId: editingTx.id,
+      amountInr: editingTx.amountInr,
+      description: editingTx.description,
+    });
+    if (res.ok) {
+      setMsg({ type: "success", text: res.message ?? "Shared entry updated." });
+      setEditingTx(null);
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setSavingEdit(false);
   }
 
   async function handleRequestDelete(tx: SharedTransactionWithSplits) {
@@ -376,6 +443,66 @@ export function SharedLedgerClient({
                         variant="outline"
                         disabled={reviewingId === tx.id}
                         onClick={() => handleReview(tx.id, "rejected")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pending Unlock Requests (Requires Partner Approval) */}
+      {pendingUnlockRequests.length > 0 && (
+        <Card className="border-amber-200 dark:border-amber-900/60">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Unlock className="h-4 w-4 text-amber-600" />
+              Pending 30-Min Unlock Approvals ({pendingUnlockRequests.length})
+            </CardTitle>
+            <CardDescription>
+              Locked shared entries (&gt;48h) require both participants&apos;
+              approval before unlocking for 30 minutes to edit or delete.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {pendingUnlockRequests.map((tx) => {
+              const isRequester = tx.unlock_requested_by === currentUserId;
+              return (
+                <div
+                  key={`unlock-${tx.id}`}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-amber-200/80 p-3 sm:flex-row sm:items-center dark:border-amber-900/60"
+                >
+                  <div className="space-y-0.5 text-sm">
+                    <p className="font-medium">{tx.description}</p>
+                    <p className="text-xs text-slate-500">
+                      {formatPaiseToINR(tx.amount_paise)} · Reason:{" "}
+                      {tx.unlock_reason || "Not specified"}
+                    </p>
+                  </div>
+                  {isRequester ? (
+                    <Badge variant="warning">
+                      Waiting for {partnerName} to approve unlock
+                    </Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReviewUnlock(tx.id, true)}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve 30m Unlock
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reviewingId === tx.id}
+                        onClick={() => handleReviewUnlock(tx.id, false)}
                       >
                         <X className="h-3.5 w-3.5" />
                         Reject
@@ -851,23 +978,122 @@ export function SharedLedgerClient({
                       </span>
                       {tx.delete_requested_by ? (
                         <Badge variant="warning">Delete pending</Badge>
-                      ) : isWithinTwoDays(tx.created_at) ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={reviewingId === tx.id}
-                          onClick={() => handleRequestDelete(tx)}
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
-                          title="Delete shared entry (within 48 hours)"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      ) : (
-                        <Badge variant="secondary" className="gap-1">
-                          <Lock className="h-3 w-3" />
-                          Locked
-                        </Badge>
-                      )}
+                      ) : tx.unlock_requested_by ? (
+                        <Badge variant="warning">Unlock pending</Badge>
+                      ) : (() => {
+                        const isTemporarilyUnlocked = Boolean(
+                          tx.unlocked_until &&
+                            new Date(tx.unlocked_until).getTime() > Date.now()
+                        );
+                        const canModify =
+                          isWithinTwoDays(tx.created_at) ||
+                          isTemporarilyUnlocked;
+                        const canEdit =
+                          isTemporarilyUnlocked ||
+                          (isWithinTwoDays(tx.created_at) &&
+                            tx.created_by === currentUserId);
+
+                        if (editingTx?.id === tx.id) {
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Input
+                                value={editingTx.description}
+                                onChange={(e) =>
+                                  setEditingTx({
+                                    ...editingTx,
+                                    description: e.target.value,
+                                  })
+                                }
+                                className="h-7 w-36 text-xs"
+                                placeholder="Description"
+                              />
+                              <Input
+                                value={editingTx.amountInr}
+                                onChange={(e) =>
+                                  setEditingTx({
+                                    ...editingTx,
+                                    amountInr: e.target.value,
+                                  })
+                                }
+                                className="h-7 w-24 text-xs"
+                                placeholder="Amount"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={savingEdit}
+                                onClick={handleSaveSharedEdit}
+                                className="h-7 px-2 text-xs"
+                              >
+                                {savingEdit ? "Saving..." : "Save"}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingTx(null)}
+                                className="h-7 px-2 text-xs"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          );
+                        }
+
+                        if (canModify) {
+                          return (
+                            <div className="flex items-center gap-1">
+                              {isTemporarilyUnlocked && (
+                                <Badge variant="warning" className="text-[10px]">
+                                  Unlocked 30m
+                                </Badge>
+                              )}
+                              {canEdit && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setEditingTx({
+                                      id: tx.id,
+                                      description: tx.description,
+                                      amountInr: (
+                                        tx.amount_paise / 100
+                                      ).toFixed(2),
+                                    })
+                                  }
+                                  title="Edit shared entry"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={reviewingId === tx.id}
+                                onClick={() => handleRequestDelete(tx)}
+                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                                title="Delete shared entry"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={reviewingId === tx.id}
+                            onClick={() => handleRequestUnlock(tx)}
+                            className="h-7 gap-1 px-2 text-xs"
+                            title="Locked after 48 hours — request partner approval to unlock for 30 minutes"
+                          >
+                            <Unlock className="h-3 w-3" />
+                            Unlock
+                          </Button>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

@@ -716,5 +716,104 @@ export async function deleteTransactionAction(
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/dashboard");
-  return { ok: true, message: "Recent transaction deleted." };
+  return { ok: true, message: "Transaction deleted." };
+}
+
+export async function unlockPersonalTransactionAction(
+  transactionId: string,
+  reason: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("unlock_personal_transaction", {
+    p_transaction_id: transactionId,
+    p_reason: reason,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/transactions");
+  return {
+    ok: true,
+    message: "Unlocked for 30 minutes. You can now edit or delete it.",
+  };
+}
+
+export async function requestSharedUnlockAction(
+  transactionId: string,
+  reason: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_shared_transaction_unlock", {
+    p_transaction_id: transactionId,
+    p_reason: reason,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  return {
+    ok: true,
+    message: "Unlock request sent to your partner for approval.",
+  };
+}
+
+export async function reviewSharedUnlockAction(
+  transactionId: string,
+  approve: boolean
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_shared_transaction_unlock", {
+    p_transaction_id: transactionId,
+    p_approve: approve,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/shared-ledger");
+  return {
+    ok: true,
+    message: approve
+      ? "Unlocked for 30 minutes. Either participant can now edit or request delete."
+      : "Unlock request rejected.",
+  };
+}
+
+export async function updateUnlockedTransactionAction(params: {
+  transactionId: string;
+  amountInr: string;
+  description: string;
+  category?: string;
+  note?: string;
+}): Promise<ActionResult> {
+  let amountPaise = 0;
+  try {
+    amountPaise = rupeesToPaise(params.amountInr);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_unlocked_transaction_atomic", {
+    p_transaction_id: params.transactionId,
+    p_amount_paise: amountPaise,
+    p_description: params.description,
+    p_category: params.category ?? null,
+    p_note: params.note ?? null,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/shared-ledger");
+  revalidatePath("/accounts");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Transaction updated." };
 }
