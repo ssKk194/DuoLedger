@@ -67,6 +67,7 @@ export function LoansClient({
   } | null>(null);
   const [activeLoanId, setActiveLoanId] = useState<string | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [showDueDatePicker, setShowDueDatePicker] = useState(false);
   const [approvalAccountByLoan, setApprovalAccountByLoan] = useState<
     Record<string, string>
   >({});
@@ -117,6 +118,7 @@ export function LoansClient({
 
   const watchedLenderId = loanForm.watch("lenderId");
   const watchedInterestType = loanForm.watch("interestType");
+  const watchedDueDate = loanForm.watch("dueDate");
   const watchedRepaymentKind = repaymentForm.watch("repaymentKind");
 
   async function onCreateLoan(values: CreateLoanInput) {
@@ -136,6 +138,7 @@ export function LoansClient({
         interestType: "none",
         interestRatePct: "",
       });
+      setShowDueDatePicker(false);
     } else {
       setMsg({ type: "destructive", text: res.error });
     }
@@ -451,11 +454,40 @@ export function LoansClient({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="dueDate">Due date (optional)</Label>
-                <Input
-                  id="dueDate"
-                  type="date"
-                  {...loanForm.register("dueDate")}
-                />
+                {showDueDatePicker || watchedDueDate ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      id="dueDate"
+                      type="date"
+                      {...loanForm.register("dueDate")}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        loanForm.setValue("dueDate", "");
+                        setShowDueDatePicker(false);
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDueDatePicker(true);
+                      loanForm.setValue("dueDate", today);
+                    }}
+                    className="flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700 dark:hover:text-slate-300"
+                  >
+                    <span></span>
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Set now
+                    </span>
+                  </button>
+                )}
                 <p className="text-[11px] text-slate-500">
                   Leave empty if none. Alerts trigger 1m, 15d, 5d, 1d before
                   &amp; critical after due date.
