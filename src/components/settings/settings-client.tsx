@@ -21,7 +21,8 @@ import {
   updateProfileAndPreferencesAction,
   invitePartnerAction,
   revokeInviteAction,
-  clearWorkspaceFinancialDataAction,
+  clearWorkspaceSectionAction,
+  type ClearableSection,
 } from "@/app/actions/workspace";
 import { signOutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ export function SettingsClient({
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [clearConfirmText, setClearConfirmText] = useState("");
   const [clearingData, setClearingData] = useState(false);
+  const [clearSection, setClearSection] = useState<ClearableSection>("all");
   const [clearMsg, setClearMsg] = useState<{
     type: "success" | "destructive";
     text: string;
@@ -209,28 +211,43 @@ export function SettingsClient({
     setTimeout(() => setCopiedId(null), 2000);
   }
 
-  async function handleClearAllData() {
-    if (clearConfirmText.trim() !== "CLEAR ALL") {
+  async function handleClearSection() {
+    if (clearConfirmText.trim() !== "CLEAR") {
       setClearMsg({
         type: "destructive",
-        text: 'Type "CLEAR ALL" to confirm.',
+        text: 'Type "CLEAR" to confirm.',
       });
       return;
     }
+    const sectionLabels: Record<ClearableSection, string> = {
+      all: "EVERYTHING (all accounts, transactions, shared splits, long-term payments, budgets, subscriptions, orders, tickets, and imports)",
+      transactions: "ALL Transactions & Shared Ledger entries",
+      shared_ledger: "ALL Shared Ledger entries & settlements",
+      long_term_payments: "ALL Long-Term Payments & instalments",
+      accounts: "ALL Accounts & Debit Cards",
+      budgets: "ALL Budgets & Parental Funding records",
+      recurring: "ALL Recurring Payments & Subscriptions",
+      orders: "ALL Orders & Purchases",
+      train_tickets: "ALL Train Tickets",
+      imports: "ALL Imports & Reconciliation items",
+    };
     if (
       !window.confirm(
-        "Permanently delete ALL accounts, transactions, shared splits, loans, budgets, subscriptions, orders, tickets, and imports in this workspace?"
+        `Permanently delete ${sectionLabels[clearSection]} in this workspace?`
       )
     ) {
       return;
     }
     setClearMsg(null);
     setClearingData(true);
-    const res = await clearWorkspaceFinancialDataAction(workspaceId);
+    const res = await clearWorkspaceSectionAction(workspaceId, clearSection);
     setClearingData(false);
     if (res.ok) {
       setClearConfirmText("");
-      setClearMsg({ type: "success", text: res.message ?? "All data cleared." });
+      setClearMsg({
+        type: "success",
+        text: res.message ?? "Selected data cleared.",
+      });
     } else {
       setClearMsg({ type: "destructive", text: res.error });
     }
@@ -588,35 +605,61 @@ export function SettingsClient({
         </CardContent>
       </Card>
 
-      {/* Temporary Universal Clear Data (Owner Only) */}
+      {/* Clear Any Section or Everything (Owner Only) */}
       {isOwner && (
         <Card className="border-rose-200 dark:border-rose-900/60">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
               <Trash2 className="h-4 w-4" />
-              Temporary Reset — Clear All Financial Data
+              Clear App Data (Any Section or Everything)
             </CardTitle>
             <CardDescription>
-              Clears all accounts, transactions, shared splits, loans, budgets, subscriptions, orders, train tickets, and imports in this workspace. User logins and workspace membership are preserved.
+              Choose any specific section to clear, or select Everything to reset all financial data in this workspace. User logins and workspace membership are preserved.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {clearMsg && <Alert variant={clearMsg.type}>{clearMsg.text}</Alert>}
+            <div className="space-y-1.5">
+              <Label htmlFor="clearSectionSelect">Section to clear</Label>
+              <select
+                id="clearSectionSelect"
+                value={clearSection}
+                onChange={(e) =>
+                  setClearSection(e.target.value as ClearableSection)
+                }
+                className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
+              >
+                <option value="all">Everything (All Financial Data)</option>
+                <option value="transactions">
+                  Transactions (All Personal &amp; Shared)
+                </option>
+                <option value="shared_ledger">Shared Ledger Only</option>
+                <option value="long_term_payments">Long-Term Payments</option>
+                <option value="accounts">Accounts &amp; Debit Cards</option>
+                <option value="budgets">Budgets &amp; Parental Funding</option>
+                <option value="recurring">
+                  Recurring Payments &amp; Subscriptions
+                </option>
+                <option value="orders">Orders &amp; Purchases</option>
+                <option value="train_tickets">Train Tickets</option>
+                <option value="imports">Imports &amp; Reconciliation</option>
+              </select>
+            </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
-                placeholder='Type "CLEAR ALL" to confirm'
+                placeholder='Type "CLEAR" to confirm'
                 value={clearConfirmText}
                 onChange={(e) => setClearConfirmText(e.target.value)}
               />
               <Button
                 type="button"
                 variant="destructive"
-                disabled={clearingData || clearConfirmText.trim() !== "CLEAR ALL"}
-                onClick={handleClearAllData}
+                disabled={clearingData || clearConfirmText.trim() !== "CLEAR"}
+                onClick={handleClearSection}
                 className="shrink-0"
               >
                 {clearingData && <Loader2 className="h-4 w-4 animate-spin" />}
-                Clear All Data
+                {clearSection === "all" ? "Clear Everything" : "Clear Section"}
               </Button>
             </div>
           </CardContent>

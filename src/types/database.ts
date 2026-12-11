@@ -1006,6 +1006,13 @@ export interface Database {
         };
         Returns: undefined;
       };
+      clear_workspace_section: {
+        Args: {
+          p_workspace_id: string;
+          p_section?: string;
+        };
+        Returns: undefined;
+      };
       delete_personal_transaction_atomic: {
         Args: {
           p_transaction_id: string;

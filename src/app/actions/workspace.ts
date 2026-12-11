@@ -255,6 +255,42 @@ export async function updateProfileAndPreferencesAction(
   return { ok: true, message: "Profile and privacy settings saved." };
 }
 
+export type ClearableSection =
+  | "all"
+  | "transactions"
+  | "shared_ledger"
+  | "long_term_payments"
+  | "accounts"
+  | "budgets"
+  | "recurring"
+  | "orders"
+  | "train_tickets"
+  | "imports";
+
+export async function clearWorkspaceSectionAction(
+  workspaceId: string,
+  section: ClearableSection
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("clear_workspace_section", {
+    p_workspace_id: workspaceId,
+    p_section: section,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message:
+      section === "all"
+        ? "Everything in this workspace has been cleared. Logins and workspace membership were preserved."
+        : `Cleared "${section.replace(/_/g, " ")}" data in this workspace.`,
+  };
+}
+
 export async function clearWorkspaceFinancialDataAction(
   workspaceId: string
 ): Promise<ActionResult> {
