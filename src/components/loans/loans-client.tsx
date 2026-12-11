@@ -121,6 +121,22 @@ export function LoansClient({
   const watchedDueDate = loanForm.watch("dueDate");
   const watchedRepaymentKind = repaymentForm.watch("repaymentKind");
 
+  function onInvalidLoan(errors: Record<string, { message?: string }>) {
+    const first = Object.values(errors).find((e) => e?.message);
+    setMsg({
+      type: "destructive",
+      text: first?.message ?? "Please fill in Amount (₹) and Description.",
+    });
+  }
+
+  function onInvalidRepayment(errors: Record<string, { message?: string }>) {
+    const first = Object.values(errors).find((e) => e?.message);
+    setMsg({
+      type: "destructive",
+      text: first?.message ?? "Please check the payment amount and details.",
+    });
+  }
+
   async function onCreateLoan(values: CreateLoanInput) {
     setMsg(null);
     const res = await createLoanAction(values);
@@ -392,7 +408,7 @@ export function LoansClient({
         </CardHeader>
         <CardContent>
           <form
-            onSubmit={loanForm.handleSubmit(onCreateLoan)}
+            onSubmit={loanForm.handleSubmit(onCreateLoan, onInvalidLoan)}
             className="space-y-4"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -419,10 +435,14 @@ export function LoansClient({
                   {...loanForm.register("lenderId")}
                   onChange={(e) => {
                     const lender = e.target.value;
-                    loanForm.setValue("lenderId", lender);
+                    loanForm.setValue("lenderId", lender, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
                     loanForm.setValue(
                       "borrowerId",
-                      lender === currentUserId ? partnerId : currentUserId
+                      lender === currentUserId ? partnerId : currentUserId,
+                      { shouldValidate: true, shouldDirty: true }
                     );
                   }}
                   className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm dark:border-slate-800 dark:bg-slate-950"
@@ -439,6 +459,11 @@ export function LoansClient({
                   placeholder="1000.00"
                   {...loanForm.register("principalInr")}
                 />
+                {loanForm.formState.errors.principalInr && (
+                  <p className="text-xs text-rose-600">
+                    {loanForm.formState.errors.principalInr.message}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -538,6 +563,11 @@ export function LoansClient({
                   placeholder="Train ticket advance, medical holding..."
                   {...loanForm.register("description")}
                 />
+                {loanForm.formState.errors.description && (
+                  <p className="text-xs text-rose-600">
+                    {loanForm.formState.errors.description.message}
+                  </p>
+                )}
               </div>
 
               {watchedLenderId === currentUserId ? (
@@ -765,7 +795,10 @@ export function LoansClient({
                     const isLender = loan.lender_id === currentUserId;
                     return (
                     <form
-                      onSubmit={repaymentForm.handleSubmit(onRecordRepayment)}
+                      onSubmit={repaymentForm.handleSubmit(
+                        onRecordRepayment,
+                        onInvalidRepayment
+                      )}
                       className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800"
                     >
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
