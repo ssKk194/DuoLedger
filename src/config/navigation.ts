@@ -10,7 +10,6 @@ import {
   TrainFront,
   FileSpreadsheet,
   BarChart3,
-  Shield,
   Layers,
   type LucideIcon,
 } from "lucide-react";
@@ -74,8 +73,8 @@ export const NAV_ITEMS: NavItem[] = [
     phase: 3,
   },
   {
-    title: "Recurring Payments",
-    subtitle: "Subscriptions & renewals",
+    title: "Subscriptions",
+    subtitle: "Recurring payments & renewals",
     href: "/recurring",
     icon: Repeat,
     group: "modules",
@@ -121,14 +120,6 @@ export const NAV_ITEMS: NavItem[] = [
     group: "tools",
     phase: 5,
   },
-  {
-    title: "Settings & Security",
-    subtitle: "Privacy, partner invite & reset",
-    href: "/settings",
-    icon: Shield,
-    group: "tools",
-    phase: 1,
-  },
 ];
 
 export const NAV_GROUPS: Array<{
@@ -136,6 +127,6 @@ export const NAV_GROUPS: Array<{
   label: string;
 }> = [
   { key: "core", label: "Ledger" },
-  { key: "tools", label: "Reconciliation & Security" },
   { key: "modules", label: "More & Others" },
+  { key: "tools", label: "Import & Export" },
 ];

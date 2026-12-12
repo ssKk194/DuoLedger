@@ -46,6 +46,13 @@ export function AppShell({
         (pathname === i.href || pathname.startsWith(`${i.href}/`))
     )
   );
+  const [importExportOpen, setImportExportOpen] = useState(() =>
+    NAV_ITEMS.some(
+      (i) =>
+        i.group === "tools" &&
+        (pathname === i.href || pathname.startsWith(`${i.href}/`))
+    )
+  );
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
@@ -60,6 +67,15 @@ export function AppShell({
       )
     ) {
       setOthersOpen(true);
+    }
+    if (
+      NAV_ITEMS.some(
+        (i) =>
+          i.group === "tools" &&
+          (pathname === i.href || pathname.startsWith(`${i.href}/`))
+      )
+    ) {
+      setImportExportOpen(true);
     }
   }, [pathname]);
 
@@ -92,11 +108,13 @@ export function AppShell({
 
   const effectivePath = pendingHref ?? pathname;
   const activeItem =
-    NAV_ITEMS.find(
-      (item) =>
-        effectivePath === item.href ||
-        effectivePath.startsWith(`${item.href}/`)
-    ) ?? NAV_ITEMS[0];
+    effectivePath === "/settings" || effectivePath.startsWith("/settings/")
+      ? { title: "Settings & Security" }
+      : (NAV_ITEMS.find(
+          (item) =>
+            effectivePath === item.href ||
+            effectivePath.startsWith(`${item.href}/`)
+        ) ?? NAV_ITEMS[0]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white dark:bg-slate-950">
@@ -139,8 +157,21 @@ export function AppShell({
       <nav className="flex-1 space-y-3.5 overflow-y-auto px-2.5 py-3">
         {NAV_GROUPS.map((group, groupIdx) => {
           const items = NAV_ITEMS.filter((i) => i.group === group.key);
-          const isDropdownGroup = group.key === "modules";
-          const isOpen = !isDropdownGroup || othersOpen;
+          const isDropdownGroup =
+            group.key === "modules" || group.key === "tools";
+          const isOpen =
+            group.key === "modules"
+              ? othersOpen
+              : group.key === "tools"
+                ? importExportOpen
+                : true;
+          const toggleGroup = () => {
+            if (group.key === "modules") {
+              setOthersOpen((prev) => !prev);
+            } else if (group.key === "tools") {
+              setImportExportOpen((prev) => !prev);
+            }
+          };
 
           return (
             <div
@@ -154,14 +185,14 @@ export function AppShell({
               {isDropdownGroup ? (
                 <button
                   type="button"
-                  onClick={() => setOthersOpen((prev) => !prev)}
+                  onClick={toggleGroup}
                   className="mb-1 flex w-full items-center justify-between rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500 transition-colors hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-900/60 dark:hover:text-slate-200"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
                     className={cn(
                       "h-3.5 w-3.5 transition-transform duration-200",
-                      othersOpen ? "rotate-180" : ""
+                      isOpen ? "rotate-180" : ""
                     )}
                   />
                 </button>
