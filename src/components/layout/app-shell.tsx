@@ -65,43 +65,43 @@ export function AppShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white dark:bg-slate-950">
-      <div className="flex h-16 items-center justify-between border-b border-slate-200/80 px-4 dark:border-slate-800/80">
-        <Link href="/dashboard" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffa98a] text-slate-950 shadow-xs lg:bg-[#D9A870] lg:text-slate-950">
-            <ShieldCheck className="h-4.5 w-4.5" />
+      <div className="flex h-14 items-center justify-between border-b border-slate-200/80 px-3.5 dark:border-slate-800/80">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ffa98a] text-slate-950 lg:bg-[#D9A870] lg:text-slate-950">
+            <ShieldCheck className="h-4 w-4" />
           </div>
           <div className="leading-tight">
             <span className="block text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
               DuoLedger
             </span>
-            <span className="block max-w-[165px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="block max-w-[140px] truncate text-[10.5px] text-slate-500 dark:text-slate-400">
               {workspaceName}
             </span>
           </div>
         </Link>
         <button
           type="button"
-          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"
+          className="rounded-md p-1 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"
           onClick={() => setMobileOpen(false)}
           aria-label="Close navigation"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800/80">
-        <div className="flex items-center justify-between rounded-lg bg-slate-50/90 px-2.5 py-1.5 text-xs dark:bg-slate-900/70">
-          <span className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
-            <Users className="h-3.5 w-3.5 text-slate-400" />
+      <div className="border-b border-slate-100 px-3.5 py-2 dark:border-slate-800/80">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
+            <Users className="h-3 w-3" />
             {partnerDisplayName ? "2 / 2 Members" : "1 / 2 Members"}
           </span>
-          <Badge variant={partnerDisplayName ? "shared" : "warning"}>
-            {partnerDisplayName ? "Connected" : "Invite pending"}
+          <Badge variant={partnerDisplayName ? "shared" : "warning"} className="px-1.5 py-0 text-[10px]">
+            {partnerDisplayName ? "Connected" : "Pending"}
           </Badge>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-3.5 overflow-y-auto px-2.5 py-3">
         {NAV_GROUPS.map((group, groupIdx) => {
           const items = NAV_ITEMS.filter((i) => i.group === group.key);
           return (
@@ -109,14 +109,14 @@ export function AppShell({
               key={group.key}
               className={
                 groupIdx > 0
-                  ? "border-t border-slate-100 pt-4 dark:border-slate-800/70"
+                  ? "border-t border-slate-100 pt-3 dark:border-slate-800/70"
                   : ""
               }
             >
-              <p className="mb-2 px-2.5 text-[10.5px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+              <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
                 {group.label}
               </p>
-              <ul className="space-y-1">
+              <ul className="space-y-0.5">
                 {items.map((item) => {
                   const Icon = item.icon;
                   const isActive =
@@ -127,6 +127,7 @@ export function AppShell({
                       <Link
                         href={item.href}
                         prefetch={true}
+                        title={item.subtitle}
                         onClick={() => {
                           if (item.href !== pathname) {
                             setPendingHref(item.href);
@@ -134,35 +135,21 @@ export function AppShell({
                           setMobileOpen(false);
                         }}
                         className={cn(
-                          "group flex touch-manipulation items-center gap-3 rounded-xl px-2.5 py-2 transition-all",
+                          "group flex touch-manipulation items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
                           isActive
-                            ? "bg-[#ffa98a]/18 text-slate-950 ring-1 ring-[#ffa98a]/45 lg:bg-[#D9A870]/18 lg:ring-[#D9A870]/45 dark:text-slate-100"
-                            : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/70 dark:hover:text-slate-100"
+                            ? "bg-[#ffa98a]/22 font-semibold text-slate-950 ring-1 ring-[#ffa98a]/40 lg:bg-[#D9A870]/22 lg:ring-[#D9A870]/45 dark:text-slate-100"
+                            : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/70 dark:hover:text-slate-100"
                         )}
                       >
-                        <span
+                        <Icon
                           className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                            "h-4 w-4 shrink-0 transition-colors",
                             isActive
-                              ? "bg-[#ffa98a] text-slate-950 shadow-xs lg:bg-[#D9A870]"
-                              : "bg-slate-100 text-slate-500 group-hover:bg-slate-200/80 group-hover:text-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:group-hover:bg-slate-800 dark:group-hover:text-slate-200"
+                              ? "text-slate-950 dark:text-[#D9A870]"
+                              : "text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300"
                           )}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0 flex-1 leading-tight">
-                          <span
-                            className={cn(
-                              "block truncate text-[13px]",
-                              isActive ? "font-semibold" : "font-medium"
-                            )}
-                          >
-                            {item.title}
-                          </span>
-                          <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.subtitle}
-                          </span>
-                        </span>
+                        />
+                        <span className="truncate">{item.title}</span>
                       </Link>
                     </li>
                   );
@@ -203,7 +190,7 @@ export function AppShell({
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 shrink-0 border-r border-slate-200/80 lg:block dark:border-slate-800/80">
+      <aside className="hidden w-60 shrink-0 border-r border-slate-200/80 lg:block dark:border-slate-800/80">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
