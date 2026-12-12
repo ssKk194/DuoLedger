@@ -1095,37 +1095,6 @@ export interface Database {
         };
         Returns: undefined;
       };
-      unlock_personal_transaction: {
-        Args: {
-          p_transaction_id: string;
-          p_reason: string;
-        };
-        Returns: string;
-      };
-      request_shared_transaction_unlock: {
-        Args: {
-          p_transaction_id: string;
-          p_reason: string;
-        };
-        Returns: undefined;
-      };
-      review_shared_transaction_unlock: {
-        Args: {
-          p_transaction_id: string;
-          p_approve: boolean;
-        };
-        Returns: undefined;
-      };
-      update_unlocked_transaction_atomic: {
-        Args: {
-          p_transaction_id: string;
-          p_amount_paise: number;
-          p_description: string;
-          p_category?: string | null;
-          p_note?: string | null;
-        };
-        Returns: undefined;
-      };
       get_partner_settlement_accounts: {
         Args: {
           p_workspace_id: string;
