@@ -136,6 +136,6 @@ export const NAV_GROUPS: Array<{
   label: string;
 }> = [
   { key: "core", label: "Ledger" },
-  { key: "modules", label: "Planning & Tracking" },
   { key: "tools", label: "Reconciliation & Security" },
+  { key: "modules", label: "More & Others" },
 ];

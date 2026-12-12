@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -9,12 +9,13 @@ import {
   ShieldCheck,
   LogOut,
   Users,
-  Lock,
+  Shield,
+  ChevronDown,
+  User,
 } from "lucide-react";
 import { NAV_ITEMS, NAV_GROUPS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/app/actions/auth";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RealtimeSyncStatus } from "@/components/layout/realtime-sync";
 import { MobileMercuryDock } from "@/components/layout/mobile-mercury-dock";
@@ -38,10 +39,44 @@ export function AppShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [othersOpen, setOthersOpen] = useState(() =>
+    NAV_ITEMS.some(
+      (i) =>
+        i.group === "modules" &&
+        (pathname === i.href || pathname.startsWith(`${i.href}/`))
+    )
+  );
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setPendingHref(null);
+    setAccountMenuOpen(false);
+    if (
+      NAV_ITEMS.some(
+        (i) =>
+          i.group === "modules" &&
+          (pathname === i.href || pathname.startsWith(`${i.href}/`))
+      )
+    ) {
+      setOthersOpen(true);
+    }
   }, [pathname]);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(e.target as Node)
+      ) {
+        setAccountMenuOpen(false);
+      }
+    }
+    if (accountMenuOpen) {
+      document.addEventListener("mousedown", handleOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [accountMenuOpen]);
 
   // Eagerly prefetch all routes in the background so tab switches are instant on phone & laptop
   useEffect(() => {
@@ -104,6 +139,9 @@ export function AppShell({
       <nav className="flex-1 space-y-3.5 overflow-y-auto px-2.5 py-3">
         {NAV_GROUPS.map((group, groupIdx) => {
           const items = NAV_ITEMS.filter((i) => i.group === group.key);
+          const isDropdownGroup = group.key === "modules";
+          const isOpen = !isDropdownGroup || othersOpen;
+
           return (
             <div
               key={group.key}
@@ -113,77 +151,71 @@ export function AppShell({
                   : ""
               }
             >
-              <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                {group.label}
-              </p>
-              <ul className="space-y-0.5">
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive =
-                    effectivePath === item.href ||
-                    effectivePath.startsWith(`${item.href}/`);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        prefetch={true}
-                        title={item.subtitle}
-                        onClick={() => {
-                          if (item.href !== pathname) {
-                            setPendingHref(item.href);
-                          }
-                          setMobileOpen(false);
-                        }}
-                        className={cn(
-                          "group flex touch-manipulation items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
-                          isActive
-                            ? "bg-[#ffa98a]/22 font-semibold text-slate-950 ring-1 ring-[#ffa98a]/40 lg:bg-[#D9A870]/22 lg:ring-[#D9A870]/45 dark:text-slate-100"
-                            : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/70 dark:hover:text-slate-100"
-                        )}
-                      >
-                        <Icon
+              {isDropdownGroup ? (
+                <button
+                  type="button"
+                  onClick={() => setOthersOpen((prev) => !prev)}
+                  className="mb-1 flex w-full items-center justify-between rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500 transition-colors hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-900/60 dark:hover:text-slate-200"
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 transition-transform duration-200",
+                      othersOpen ? "rotate-180" : ""
+                    )}
+                  />
+                </button>
+              ) : (
+                <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </p>
+              )}
+
+              {isOpen && (
+                <ul className="space-y-0.5">
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      effectivePath === item.href ||
+                      effectivePath.startsWith(`${item.href}/`);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          prefetch={true}
+                          title={item.subtitle}
+                          onClick={() => {
+                            if (item.href !== pathname) {
+                              setPendingHref(item.href);
+                            }
+                            setMobileOpen(false);
+                          }}
                           className={cn(
-                            "h-4 w-4 shrink-0 transition-colors",
+                            "group flex touch-manipulation items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
                             isActive
-                              ? "text-slate-950 dark:text-[#D9A870]"
-                              : "text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300"
+                              ? "bg-[#ffa98a]/22 font-semibold text-slate-950 ring-1 ring-[#ffa98a]/40 lg:bg-[#D9A870]/22 lg:ring-[#D9A870]/45 dark:text-slate-100"
+                              : "font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/70 dark:hover:text-slate-100"
                           )}
-                        />
-                        <span className="truncate">{item.title}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+                        >
+                          <Icon
+                            className={cn(
+                              "h-4 w-4 shrink-0 transition-colors",
+                              isActive
+                                ? "text-slate-950 dark:text-[#D9A870]"
+                                : "text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300"
+                            )}
+                          />
+                          <span className="truncate">{item.title}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           );
         })}
       </nav>
-
-      <div className="border-t border-slate-200 p-3 dark:border-slate-800">
-        <div className="mb-2 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-2 dark:bg-slate-900">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
-              {userDisplayName}
-            </p>
-            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-              {userEmail}
-            </p>
-          </div>
-          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-        </div>
-        <form action={signOutAction.bind(null, "local")}>
-          <Button
-            variant="ghost"
-            size="sm"
-            type="submit"
-            className="w-full justify-start text-slate-600 dark:text-slate-400"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign out
-          </Button>
-        </form>
-      </div>
     </div>
   );
 
@@ -239,6 +271,57 @@ export function AppShell({
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
               INR (₹) · IST
             </span>
+
+            {/* Top-Right Account Menu */}
+            <div ref={accountMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                aria-label="Account menu"
+                aria-expanded={accountMenuOpen}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-[#ffa98a]/25 text-slate-900 transition-colors hover:bg-[#ffa98a]/40 lg:bg-[#D9A870]/25 lg:hover:bg-[#D9A870]/40 dark:border-slate-700 dark:text-slate-100"
+                title={userDisplayName}
+              >
+                <User className="h-4 w-4" />
+              </button>
+
+              {accountMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-800 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
+                    <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {userDisplayName}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {userEmail}
+                    </p>
+                  </div>
+                  <div className="mt-1 space-y-0.5">
+                    <Link
+                      href="/settings"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        if (pathname !== "/settings") {
+                          setPendingHref("/settings");
+                        }
+                      }}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-slate-500" />
+                      Settings &amp; Security
+                    </Link>
+                    <form action={signOutAction.bind(null, "local")}>
+                      <button
+                        type="submit"
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Sign out
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
