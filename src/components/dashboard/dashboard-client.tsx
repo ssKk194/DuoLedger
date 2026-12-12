@@ -220,10 +220,7 @@ export function DashboardClient({
 
         {/* Middle Row: Greeting + Live Balance Highlight */}
         <div className="relative mt-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-widest text-[#ffa98a] lg:text-[#D9A870]">
-              Personal &amp; Shared Command Center
-            </p>
+          <div>
             <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
               {greeting}, {userDisplayName}
             </h2>
