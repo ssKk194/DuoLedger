@@ -29,7 +29,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
@@ -137,54 +136,48 @@ export function DashboardClient({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {/* Interactive Welcome Hero Card */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-linear-to-br from-white via-white to-[#ffa98a]/8 p-5 shadow-xs sm:p-6 lg:to-[#D9A870]/8 dark:border-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-[#D9A870]/10">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <Sparkles className="h-3 w-3 text-[#D9A870]" />
-                {todayLabel}
-              </span>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {workspaceName}
-              </span>
-            </div>
+      {/* Proper Executive Hero Section */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-800/80 bg-linear-to-br from-slate-900 via-slate-900 to-slate-800 p-5 text-white shadow-md sm:p-6">
+        {/* Subtle ambient warm accent glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-[#ffa98a]/20 blur-3xl lg:bg-[#D9A870]/20"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-emerald-500/10 blur-3xl"
+        />
 
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-[26px] dark:text-slate-100">
-                {greeting}, {userDisplayName}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={partnerConnected ? "shared" : "warning"} className="gap-1.5">
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    partnerConnected ? "bg-emerald-500" : "bg-amber-500"
-                  )}
-                />
-                {partnerConnected
-                  ? `Connected with ${partnerDisplayName}`
-                  : "1 / 2 Members · Invite pending"}
-              </Badge>
-              <Badge variant="private" className="gap-1">
-                <Lock className="h-3 w-3" />
-                Default: {defaultVisibility.replace("_", " ")}
-              </Badge>
-            </div>
+        {/* Top Bar: Date, Status & View Controls */}
+        <div className="relative flex flex-col justify-between gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-xs">
+              <Sparkles className="h-3 w-3 text-[#ffa98a] lg:text-[#D9A870]" />
+              {todayLabel}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  partnerConnected ? "bg-emerald-400" : "bg-amber-400"
+                )}
+              />
+              {partnerConnected
+                ? `${workspaceName} · ${partnerDisplayName}`
+                : `${workspaceName} · Invite pending`}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-slate-300">
+              <Lock className="h-3 w-3 text-slate-400" />
+              {defaultVisibility.replace("_", " ")}
+            </span>
           </div>
 
-          {/* Right Controls: Privacy Mask + View Switcher */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button
+          <div className="flex flex-wrap items-center gap-2">
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={() => setHideAmounts((prev) => !prev)}
               aria-label={hideAmounts ? "Show balances" : "Hide balances"}
-              className="h-9 rounded-xl bg-white/80 dark:bg-slate-900/80"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-medium text-slate-100 transition-colors hover:bg-white/15"
             >
               {hideAmounts ? (
                 <>
@@ -197,10 +190,9 @@ export function DashboardClient({
                   Hide ₹
                 </>
               )}
-            </Button>
+            </button>
 
-            {/* Segmented View Switcher */}
-            <div className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900">
+            <div className="inline-flex rounded-xl border border-white/15 bg-white/10 p-0.5 backdrop-blur-xs">
               {(
                 [
                   { id: "overview", label: "Overview" },
@@ -213,10 +205,10 @@ export function DashboardClient({
                   type="button"
                   onClick={() => setViewMode(tab.id)}
                   className={cn(
-                    "touch-manipulation rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200",
+                    "touch-manipulation rounded-lg px-3 py-1 text-xs font-medium transition-all duration-200",
                     viewMode === tab.id
-                      ? "bg-white font-semibold text-slate-900 shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                      ? "bg-[#ffa98a] font-semibold text-slate-950 shadow-xs lg:bg-[#D9A870]"
+                      : "text-slate-300 hover:text-white"
                   )}
                 >
                   {tab.label}
@@ -226,8 +218,51 @@ export function DashboardClient({
           </div>
         </div>
 
-        {/* 1-Tap Quick Actions */}
-        <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-200/70 pt-4 sm:grid-cols-4 dark:border-slate-800/80">
+        {/* Middle Row: Greeting + Live Balance Highlight */}
+        <div className="relative mt-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="space-y-1">
+            <p className="text-xs font-medium uppercase tracking-widest text-[#ffa98a] lg:text-[#D9A870]">
+              Personal &amp; Shared Command Center
+            </p>
+            <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+              {greeting}, {userDisplayName}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 backdrop-blur-xs">
+            <div>
+              <p className="text-[10.5px] font-medium uppercase tracking-wider text-slate-400">
+                Available Balance
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-white">
+                {displayINR(totalBalancePaise)}
+              </p>
+            </div>
+            <div className="h-7 w-px bg-white/10" />
+            <div>
+              <p className="text-[10.5px] font-medium uppercase tracking-wider text-slate-400">
+                This Month Net
+              </p>
+              <p
+                className={cn(
+                  "text-lg font-semibold tabular-nums",
+                  monthNetPaise > 0
+                    ? "text-emerald-400"
+                    : monthNetPaise < 0
+                      ? "text-rose-400"
+                      : "text-slate-200"
+                )}
+              >
+                {hideAmounts
+                  ? "₹••••••"
+                  : `${monthNetPaise > 0 ? "+" : monthNetPaise < 0 ? "-" : ""}${formatPaiseToINR(Math.abs(monthNetPaise))}`}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Row: Color-Accented Quick Actions */}
+        <div className="relative mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {(
             [
               {
@@ -235,24 +270,29 @@ export function DashboardClient({
                 title: "Add Transaction",
                 sub: "Income or expense",
                 icon: Plus,
+                badgeCls: "bg-emerald-500/20 text-emerald-300",
               },
               {
                 href: "/shared-ledger",
                 title: "Split Expense",
                 sub: "Shared & settle",
                 icon: Users,
+                badgeCls:
+                  "bg-[#ffa98a]/25 text-[#ffa98a] lg:bg-[#D9A870]/25 lg:text-[#D9A870]",
               },
               {
                 href: "/accounts",
                 title: "Accounts",
                 sub: "Banks, cash & cards",
                 icon: Landmark,
+                badgeCls: "bg-sky-500/20 text-sky-300",
               },
               {
                 href: "/loans",
                 title: "Long-Term",
                 sub: "Instalments & due",
                 icon: HandCoins,
+                badgeCls: "bg-violet-500/20 text-violet-300",
               },
             ] as const
           ).map((action) => {
@@ -261,16 +301,21 @@ export function DashboardClient({
               <Link
                 key={action.href}
                 href={action.href}
-                className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2.5 transition-all hover:-translate-y-0.5 hover:border-[#ffa98a]/70 hover:bg-white hover:shadow-xs lg:hover:border-[#D9A870]/70 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-[#D9A870]/60 dark:hover:bg-slate-900"
+                className="group flex items-center gap-3 rounded-xl border border-white/10 bg-white/8 px-3 py-2.5 transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/12"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ffa98a]/20 text-slate-900 transition-colors group-hover:bg-[#ffa98a]/35 lg:bg-[#D9A870]/20 lg:group-hover:bg-[#D9A870]/35 dark:text-[#D9A870]">
+                <span
+                  className={cn(
+                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform group-hover:scale-105",
+                    action.badgeCls
+                  )}
+                >
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 leading-tight">
-                  <span className="block truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="block truncate text-xs font-semibold text-white">
                     {action.title}
                   </span>
-                  <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="block truncate text-[11px] text-slate-400">
                     {action.sub}
                   </span>
                 </span>
