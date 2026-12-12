@@ -17,6 +17,7 @@ import {
 
 export interface NavItem {
   title: string;
+  subtitle: string;
   href: string;
   icon: LucideIcon;
   group: "core" | "modules" | "tools";
@@ -26,6 +27,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   {
     title: "Dashboard",
+    subtitle: "Overview & due alerts",
     href: "/dashboard",
     icon: LayoutDashboard,
     group: "core",
@@ -33,6 +35,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Transactions",
+    subtitle: "All personal & synced entries",
     href: "/transactions",
     icon: ArrowLeftRight,
     group: "core",
@@ -40,6 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Shared Ledger",
+    subtitle: "2-person splits & settlements",
     href: "/shared-ledger",
     icon: Users,
     group: "core",
@@ -47,6 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Accounts",
+    subtitle: "Banks, cash & debit cards",
     href: "/accounts",
     icon: Landmark,
     group: "core",
@@ -54,6 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Long-Term Payments",
+    subtitle: "Instalments, interest & due dates",
     href: "/loans",
     icon: HandCoins,
     group: "core",
@@ -61,6 +67,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Budgets",
+    subtitle: "Limits & parental funding",
     href: "/budgets",
     icon: PieChart,
     group: "modules",
@@ -68,6 +75,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Recurring Payments",
+    subtitle: "Subscriptions & renewals",
     href: "/recurring",
     icon: Repeat,
     group: "modules",
@@ -75,6 +83,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Orders & Purchases",
+    subtitle: "Food & shopping items",
     href: "/orders",
     icon: ShoppingBag,
     group: "modules",
@@ -82,6 +91,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Train Tickets",
+    subtitle: "PNR, coach & travel log",
     href: "/train-tickets",
     icon: TrainFront,
     group: "modules",
@@ -89,6 +99,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Others",
+    subtitle: "External people & flexible entry",
     href: "/others",
     icon: Layers,
     group: "modules",
@@ -96,6 +107,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Imports & Reconciliation",
+    subtitle: "PDF, CSV & duplicate checks",
     href: "/imports",
     icon: FileSpreadsheet,
     group: "tools",
@@ -103,6 +115,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Reports & Exports",
+    subtitle: "CSV, PDF & full backups",
     href: "/reports",
     icon: BarChart3,
     group: "tools",
@@ -110,6 +123,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Settings & Security",
+    subtitle: "Privacy, partner invite & reset",
     href: "/settings",
     icon: Shield,
     group: "tools",
