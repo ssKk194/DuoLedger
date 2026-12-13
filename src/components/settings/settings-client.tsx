@@ -43,6 +43,13 @@ import type { z } from "zod";
 
 type InviteFormValues = z.infer<typeof invitePartnerSchema>;
 
+interface SettingsAccountOption {
+  id: string;
+  account_name: string;
+  nickname: string;
+  bank_name: string;
+}
+
 interface SettingsClientProps {
   workspaceId: string;
   workspaceName: string;
@@ -53,6 +60,7 @@ interface SettingsClientProps {
     | null;
   partner: Database["public"]["Tables"]["profiles"]["Row"] | null;
   pendingInvitations: Database["public"]["Tables"]["workspace_invitations"]["Row"][];
+  accounts?: SettingsAccountOption[];
   appUrl: string;
 }
 
@@ -64,6 +72,7 @@ export function SettingsClient({
   privatePreferences,
   partner,
   pendingInvitations,
+  accounts = [],
   appUrl,
 }: SettingsClientProps) {
   const [profileMsg, setProfileMsg] = useState<{
@@ -101,6 +110,7 @@ export function SettingsClient({
   const [upiList, setUpiList] = useState<UpiEntry[]>(initialUpis);
   const [newUpiLabel, setNewUpiLabel] = useState("");
   const [newUpiValue, setNewUpiValue] = useState("");
+  const [newUpiAccountId, setNewUpiAccountId] = useState(accounts[0]?.id ?? "");
   const [upiErr, setUpiErr] = useState<string | null>(null);
 
   const profileForm = useForm<z.input<typeof updateProfileSchema>>({
@@ -136,6 +146,7 @@ export function SettingsClient({
       setUpiErr("Enter a valid UPI ID (e.g. 9876543210@ybl or name@okaxis)");
       return;
     }
+    const matchedAcc = accounts.find((a) => a.id === newUpiAccountId);
     const next: UpiEntry[] = [
       ...upiList,
       {
@@ -143,12 +154,33 @@ export function SettingsClient({
         label,
         upi_id: upi,
         is_default: upiList.length === 0,
+        account_id: matchedAcc?.id ?? null,
+        account_label: matchedAcc
+          ? matchedAcc.nickname || matchedAcc.account_name
+          : "",
       },
     ];
     setUpiList(next);
     profileForm.setValue("upiIds", next);
     setNewUpiLabel("");
     setNewUpiValue("");
+  }
+
+  function handleAssignUpiAccount(id: string, accountId: string) {
+    const matchedAcc = accounts.find((a) => a.id === accountId);
+    const next = upiList.map((u) =>
+      u.id === id
+        ? {
+            ...u,
+            account_id: matchedAcc?.id ?? null,
+            account_label: matchedAcc
+              ? matchedAcc.nickname || matchedAcc.account_name
+              : "",
+          }
+        : u
+    );
+    setUpiList(next);
+    profileForm.setValue("upiIds", next);
   }
 
   function handleSetDefaultUpi(id: string) {
@@ -322,16 +354,38 @@ export function SettingsClient({
                       key={u.id}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {u.label}
                         </span>
                         <code className="text-slate-600 dark:text-slate-300">
                           {u.upi_id}
                         </code>
+                        {u.account_label && (
+                          <Badge variant="private">
+                            Bank: {u.account_label}
+                          </Badge>
+                        )}
                         {u.is_default && <Badge variant="shared">Default</Badge>}
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {accounts.length > 0 && (
+                          <select
+                            aria-label={`Assign bank for ${u.upi_id}`}
+                            value={u.account_id ?? ""}
+                            onChange={(e) =>
+                              handleAssignUpiAccount(u.id, e.target.value)
+                            }
+                            className="h-7 rounded-md border border-slate-200 bg-white px-2 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                          >
+                            <option value="">No bank assigned</option>
+                            {accounts.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.nickname || a.account_name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         {!u.is_default && (
                           <Button
                             type="button"
@@ -357,7 +411,7 @@ export function SettingsClient({
                 </ul>
               )}
 
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                 <Input
                   placeholder="App / Label (e.g. PhonePe, GPay)"
                   value={newUpiLabel}
@@ -368,6 +422,19 @@ export function SettingsClient({
                   value={newUpiValue}
                   onChange={(e) => setNewUpiValue(e.target.value)}
                 />
+                <select
+                  aria-label="Assign bank account for new UPI ID"
+                  value={newUpiAccountId}
+                  onChange={(e) => setNewUpiAccountId(e.target.value)}
+                  className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value="">Any / No bank assigned</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nickname || a.account_name}
+                    </option>
+                  ))}
+                </select>
                 <Button
                   type="button"
                   variant="outline"

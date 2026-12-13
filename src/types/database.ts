@@ -59,6 +59,8 @@ export interface UpiEntry {
   label: string;
   upi_id: string;
   is_default: boolean;
+  account_id?: string | null;
+  account_label?: string;
 }
 
 export interface Database {

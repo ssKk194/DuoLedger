@@ -6,12 +6,20 @@ export default async function SettingsPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
   const supabase = await createClient();
 
-  const { data: pendingInvitations } = await supabase
-    .from("workspace_invitations")
-    .select("*")
-    .eq("workspace_id", ctx.workspace!.id)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
+  const [{ data: pendingInvitations }, { data: accounts }] = await Promise.all([
+    supabase
+      .from("workspace_invitations")
+      .select("*")
+      .eq("workspace_id", ctx.workspace!.id)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("accounts")
+      .select("id, account_name, nickname, bank_name, status")
+      .eq("owner_id", ctx.user.id)
+      .eq("status", "active")
+      .order("created_at", { ascending: true }),
+  ]);
 
   return (
     <SettingsClient
@@ -22,6 +30,7 @@ export default async function SettingsPage() {
       privatePreferences={ctx.privatePreferences}
       partner={ctx.partner}
       pendingInvitations={pendingInvitations ?? []}
+      accounts={accounts ?? []}
       appUrl={process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}
     />
   );

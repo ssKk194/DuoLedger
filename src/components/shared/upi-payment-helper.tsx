@@ -12,20 +12,35 @@ export function UpiPaymentHelper({
   upiList,
   amountPaise,
   note,
+  preferredAccountId,
 }: {
   recipientName: string;
   upiList: UpiEntry[];
   amountPaise: number;
   note: string;
+  preferredAccountId?: string | null;
 }) {
   const defaultEntry =
-    upiList.find((u) => u.is_default) ?? upiList[0] ?? null;
+    (preferredAccountId
+      ? upiList.find((u) => u.account_id === preferredAccountId)
+      : undefined) ??
+    upiList.find((u) => u.is_default) ??
+    upiList[0] ??
+    null;
 
   const [selectedId, setSelectedId] = useState<string>(defaultEntry?.id ?? "");
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isAndroid, setIsAndroid] = useState(false);
+
+  useEffect(() => {
+    if (!preferredAccountId) return;
+    const match = upiList.find((u) => u.account_id === preferredAccountId);
+    if (match) {
+      setSelectedId(match.id);
+    }
+  }, [preferredAccountId, upiList]);
 
   useEffect(() => {
     setIsAndroid(/android/i.test(navigator.userAgent));
@@ -82,7 +97,9 @@ export function UpiPaymentHelper({
             Pay {formatPaiseToINR(amountPaise)} to {recipientName}
           </span>
           <span className="ml-1.5 text-slate-500">
-            ({activeUpi.label}: <code>{activeUpi.upi_id}</code>)
+            ({activeUpi.label}
+            {activeUpi.account_label ? ` · ${activeUpi.account_label}` : ""}:{" "}
+            <code>{activeUpi.upi_id}</code>)
           </span>
         </div>
 
@@ -94,7 +111,8 @@ export function UpiPaymentHelper({
           >
             {upiList.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.label} ({u.upi_id})
+                {u.label}
+                {u.account_label ? ` · ${u.account_label}` : ""} ({u.upi_id})
               </option>
             ))}
           </select>

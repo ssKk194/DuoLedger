@@ -25,6 +25,8 @@ export const upiEntrySchema = z.object({
     .trim()
     .regex(/^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z0-9.\-_]{2,}$/, "Enter a valid UPI ID (e.g. name@ybl)"),
   is_default: z.boolean(),
+  account_id: z.string().uuid().nullable().optional(),
+  account_label: z.string().trim().max(60).optional(),
 });
 
 export const updateProfileSchema = z.object({

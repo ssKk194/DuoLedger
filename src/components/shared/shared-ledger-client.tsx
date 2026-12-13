@@ -88,6 +88,11 @@ export function SharedLedgerClient({
     text: string;
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [selectedPayAccount, setSelectedPayAccount] = useState<{
+    accountId: string | null;
+    amountPaise: number;
+    label: string;
+  } | null>(null);
   const [approvalAccountByTx, setApprovalAccountByTx] = useState<
     Record<string, string>
   >({});
@@ -303,6 +308,11 @@ export function SharedLedgerClient({
                     key={item.accountId ?? "unlinked"}
                     type="button"
                     onClick={() => {
+                      setSelectedPayAccount({
+                        accountId: item.accountId,
+                        amountPaise: item.amountPaise,
+                        label: item.label,
+                      });
                       settlementForm.setValue("payerId", currentUserId);
                       settlementForm.setValue(
                         "amountInr",
@@ -341,8 +351,15 @@ export function SharedLedgerClient({
             <UpiPaymentHelper
               recipientName={partnerName}
               upiList={partnerUpis}
-              amountPaise={Math.abs(netBalancePaise)}
-              note="DuoLedger Settlement"
+              amountPaise={
+                selectedPayAccount?.amountPaise ?? Math.abs(netBalancePaise)
+              }
+              note={
+                selectedPayAccount
+                  ? `DuoLedger Settlement (${selectedPayAccount.label})`
+                  : "DuoLedger Settlement"
+              }
+              preferredAccountId={selectedPayAccount?.accountId ?? null}
             />
           )}
         </CardContent>
