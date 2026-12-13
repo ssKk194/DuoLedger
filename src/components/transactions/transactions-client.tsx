@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Loader2, Lock, Users, Paperclip, FileDown, Trash2 } from "lucide-react";
+import { Plus, Loader2, Lock, Users, Paperclip, FileDown, Trash2, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createTransactionSchema } from "@/lib/validators/ledger";
 import {
@@ -60,6 +60,8 @@ export function TransactionsClient({
     text: string;
   } | null>(null);
   const [filterType, setFilterType] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [filterAccountId, setFilterAccountId] = useState<string>("all");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -208,10 +210,28 @@ export function TransactionsClient({
   }
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
-  const filtered =
-    filterType === "all"
-      ? transactions
-      : transactions.filter((t) => t.transaction_type === filterType);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = transactions.filter((t) => {
+    if (filterType !== "all" && t.transaction_type !== filterType) return false;
+    if (filterAccountId !== "all" && t.account_id !== filterAccountId)
+      return false;
+    if (!normalizedQuery) return true;
+    const acc = t.account_id ? accountMap.get(t.account_id) : null;
+    const haystack = [
+      t.description,
+      t.category,
+      t.merchant_or_source,
+      t.note,
+      t.reference_number,
+      t.payment_channel.replace("_", " "),
+      acc?.nickname || acc?.account_name || "",
+      (t.amount_paise / 100).toFixed(2),
+      formatPaiseToINR(t.amount_paise),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(normalizedQuery);
+  });
 
   return (
     <div className="space-y-6">
@@ -448,27 +468,62 @@ export function TransactionsClient({
 
       {/* Transactions Table */}
       <Card>
-        <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <CardTitle>Transaction History</CardTitle>
-            <CardDescription>
-              Private transactions are visible only to you. Recent entries can be deleted within 48 hours; older entries are locked.
-            </CardDescription>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div>
+              <CardTitle>Transaction History</CardTitle>
+              <CardDescription>
+                Private transactions are visible only to you. Recent entries can be deleted within 48 hours; older entries are locked.
+              </CardDescription>
+            </div>
+            <span className="text-xs font-medium text-slate-500">
+              {filtered.length} of {transactions.length} shown
+            </span>
           </div>
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
-          >
-            <option value="all">All types</option>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-            <option value="shared_expense">Shared Expense</option>
-            <option value="internal_transfer">Internal Transfer</option>
-            <option value="settlement">Settlement</option>
-            <option value="refund">Refund</option>
-            <option value="loan_repayment">Loan Repayment</option>
-          </select>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+            <div className="relative sm:col-span-2">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search description, merchant, category, amount, ref..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by account"
+              value={filterAccountId}
+              onChange={(e) => setFilterAccountId(e.target.value)}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+            >
+              <option value="all">All accounts</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.nickname || a.account_name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by type"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+            >
+              <option value="all">All types</option>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+              <option value="shared_expense">Shared Expense</option>
+              <option value="internal_transfer">Internal Transfer</option>
+              <option value="settlement">Settlement</option>
+              <option value="refund">Refund</option>
+              <option value="loan">Long-Term</option>
+              <option value="loan_repayment">Instalment</option>
+              <option value="adjustment">Adjustment</option>
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           {filtered.length === 0 ? (

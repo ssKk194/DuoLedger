@@ -19,6 +19,7 @@ import { signOutAction } from "@/app/actions/auth";
 import { Badge } from "@/components/ui/badge";
 import { RealtimeSyncStatus } from "@/components/layout/realtime-sync";
 import { MobileMercuryDock } from "@/components/layout/mobile-mercury-dock";
+import { UniversalSearch } from "@/components/layout/universal-search";
 
 interface AppShellProps {
   workspaceName: string;
@@ -298,6 +299,13 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <UniversalSearch
+              onNavigate={(href) => {
+                if (href !== pathname) {
+                  setPendingHref(href);
+                }
+              }}
+            />
             <RealtimeSyncStatus />
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
               INR (₹) · IST
