@@ -131,8 +131,110 @@ export interface SharedLedgerTx {
   transaction_type: TransactionType;
   status: TransactionStatus;
   actual_payer_id: string;
+  account_id?: string | null;
+  destination_account_id?: string | null;
   amount_paise: number;
   splits: Array<{ user_id: string; share_amount_paise: number }>;
+}
+
+export interface PartnerAccountOwedBreakdown {
+  accountId: string | null;
+  label: string;
+  amountPaise: number;
+}
+
+/**
+ * When currentUser owes partner (netBalancePaise < 0), breaks down how much
+ * is owed back to each of the partner's accounts based on the original payer's
+ * account_id, minus any settlements already directed to that account.
+ */
+export function computePayBreakdownByPartnerAccount(params: {
+  transactions: SharedLedgerTx[];
+  currentUserId: string;
+  partnerId: string;
+  partnerAccounts: Array<{ id: string; label: string }>;
+  netBalancePaise: number;
+}): PartnerAccountOwedBreakdown[] {
+  const {
+    transactions,
+    currentUserId,
+    partnerId,
+    partnerAccounts,
+    netBalancePaise,
+  } = params;
+
+  if (netBalancePaise >= 0) return [];
+  const totalOwedPaise = Math.abs(netBalancePaise);
+  if (totalOwedPaise <= 0) return [];
+
+  const buckets = new Map<string, number>();
+
+  for (const tx of transactions) {
+    if (tx.status !== "approved") continue;
+
+    if (
+      tx.transaction_type === "shared_expense" &&
+      tx.actual_payer_id === partnerId
+    ) {
+      const myShare =
+        tx.splits.find((s) => s.user_id === currentUserId)
+          ?.share_amount_paise ?? 0;
+      if (myShare > 0) {
+        const key = tx.account_id ?? "__unlinked__";
+        buckets.set(key, (buckets.get(key) ?? 0) + myShare);
+      }
+    } else if (
+      (tx.transaction_type === "settlement" ||
+        tx.transaction_type === "reimbursement") &&
+      tx.actual_payer_id === currentUserId &&
+      tx.destination_account_id
+    ) {
+      const key = tx.destination_account_id;
+      if (buckets.has(key)) {
+        buckets.set(key, Math.max(0, (buckets.get(key) ?? 0) - tx.amount_paise));
+      }
+    }
+  }
+
+  const labelMap = new Map(partnerAccounts.map((a) => [a.id, a.label]));
+  const rawPositive: PartnerAccountOwedBreakdown[] = [];
+  let sumPositive = 0;
+
+  for (const [key, amount] of buckets.entries()) {
+    if (amount <= 0) continue;
+    sumPositive += amount;
+    rawPositive.push({
+      accountId: key === "__unlinked__" ? null : key,
+      label:
+        key === "__unlinked__"
+          ? "Other / Unlinked Account"
+          : (labelMap.get(key) ?? "Partner Account"),
+      amountPaise: amount,
+    });
+  }
+
+  if (rawPositive.length === 0) {
+    return [];
+  }
+
+  // If net owed differs from rawPositive sum (e.g. offsetting expenses or unlinked settlements),
+  // scale deterministically so the breakdown always equals totalOwedPaise.
+  if (sumPositive !== totalOwedPaise && sumPositive > 0) {
+    let running = 0;
+    return rawPositive.map((item, idx) => {
+      if (idx === rawPositive.length - 1) {
+        return {
+          ...item,
+          amountPaise: Math.max(0, totalOwedPaise - running),
+        };
+      }
+      const scaled = Math.round((item.amountPaise / sumPositive) * totalOwedPaise);
+      running += scaled;
+      return { ...item, amountPaise: scaled };
+    }).filter((item) => item.amountPaise > 0);
+  }
+
+  return rawPositive;
 }
 
 /**

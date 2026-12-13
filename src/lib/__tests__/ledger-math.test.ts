@@ -5,6 +5,7 @@ import {
   computeNetSharedBalancePaise,
   computeIncomeExpenseSummary,
   computeMonthlyIncomeExpenseSummary,
+  computePayBreakdownByPartnerAccount,
 } from "@/lib/ledger/math";
 
 const USER_A = "00000000-0000-0000-0000-000000000001";
@@ -169,5 +170,48 @@ describe("DuoLedger Deterministic Financial Math", () => {
     // 30000 (personal expense) + 20000 (settlement paid) = 50000; 40000 unsettled shared_expense excluded; Nov excluded
     expect(monthly.monthExpensePaise).toBe(50000);
     expect(monthly.monthNetPaise).toBe(50000);
+  });
+
+  it("computes account-wise pay breakdown when user owes partner across multiple accounts", () => {
+    const breakdown = computePayBreakdownByPartnerAccount({
+      transactions: [
+        {
+          id: "tx-sbi",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-sbi",
+          amount_paise: 40000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 20000 },
+            { user_id: USER_B, share_amount_paise: 20000 },
+          ],
+        },
+        {
+          id: "tx-hdfc",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-hdfc",
+          amount_paise: 20000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 10000 },
+            { user_id: USER_B, share_amount_paise: 10000 },
+          ],
+        },
+      ],
+      currentUserId: USER_B,
+      partnerId: USER_A,
+      partnerAccounts: [
+        { id: "acc-sbi", label: "SBI" },
+        { id: "acc-hdfc", label: "HDFC" },
+      ],
+      netBalancePaise: -30000,
+    });
+
+    expect(breakdown).toEqual([
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
+      { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
+    ]);
   });
 });

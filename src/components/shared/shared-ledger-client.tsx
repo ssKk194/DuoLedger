@@ -24,7 +24,10 @@ import {
   requestSharedTransactionDeleteAction,
   reviewSharedTransactionDeleteAction,
 } from "@/app/actions/ledger";
-import { computeNetSharedBalancePaise } from "@/lib/ledger/math";
+import {
+  computeNetSharedBalancePaise,
+  computePayBreakdownByPartnerAccount,
+} from "@/lib/ledger/math";
 import {
   formatPaiseToINR,
   formatDateTimeIST,
@@ -145,6 +148,17 @@ export function SharedLedgerClient({
   const netBalancePaise = partnerId
     ? computeNetSharedBalancePaise(sharedTransactions, currentUserId, partnerId)
     : 0;
+
+  const payBreakdownByAccount =
+    partnerId && netBalancePaise < 0
+      ? computePayBreakdownByPartnerAccount({
+          transactions: sharedTransactions,
+          currentUserId,
+          partnerId,
+          partnerAccounts,
+          netBalancePaise,
+        })
+      : [];
 
   const pendingForReview = sharedTransactions.filter(
     (t) => t.status === "pending_review"
@@ -277,6 +291,51 @@ export function SharedLedgerClient({
               {currentUserName} &amp; {partnerName}
             </Badge>
           </div>
+
+          {netBalancePaise < 0 && payBreakdownByAccount.length > 0 && (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+              <p className="mb-2 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                Pay Breakdown by {partnerName}&apos;s Account
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {payBreakdownByAccount.map((item) => (
+                  <button
+                    key={item.accountId ?? "unlinked"}
+                    type="button"
+                    onClick={() => {
+                      settlementForm.setValue("payerId", currentUserId);
+                      settlementForm.setValue(
+                        "amountInr",
+                        (item.amountPaise / 100).toFixed(2)
+                      );
+                      if (item.accountId) {
+                        settlementForm.setValue(
+                          "destinationAccountId",
+                          item.accountId
+                        );
+                      }
+                      document
+                        .getElementById("record-settlement-card")
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg border border-amber-300/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-2xs transition-colors hover:bg-amber-100/60 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-amber-950/50"
+                    title="Click to pre-fill settlement for this account"
+                  >
+                    <span>
+                      Pay{" "}
+                      <strong className="tabular-nums">
+                        {formatPaiseToINR(item.amountPaise)}
+                      </strong>{" "}
+                      to <strong>{item.label}</strong>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-amber-800/80 dark:text-amber-400/80">
+                Tap any account above to pre-fill the settlement form below.
+              </p>
+            </div>
+          )}
 
           {netBalancePaise < 0 && partnerUpis.length > 0 && (
             <UpiPaymentHelper
@@ -648,7 +707,7 @@ export function SharedLedgerClient({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="record-settlement-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ArrowRightLeft className="h-4 w-4" />
