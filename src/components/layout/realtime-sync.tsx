@@ -21,7 +21,17 @@ const REALTIME_TABLES = [
   "profiles",
 ] as const;
 
-export function RealtimeSyncStatus() {
+export function triggerLiveSync() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("duoledger:sync"));
+  }
+}
+
+export function RealtimeSyncStatus({
+  workspaceId = "",
+}: {
+  workspaceId?: string;
+}) {
   const router = useRouter();
   const [online, setOnline] = useState(true);
   const [synced, setSynced] = useState(false);
@@ -47,41 +57,96 @@ export function RealtimeSyncStatus() {
 
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+    let disposed = false;
+
     const scheduleRefresh = () => {
       if (timer) clearTimeout(timer);
-      // Fast 250ms debounce wrapped in startTransition for near-instant live sync
       timer = setTimeout(() => {
         startTransition(() => {
           router.refresh();
         });
-      }, 250);
+      }, 150);
     };
 
-    let channel = supabase.channel("duoledger-realtime-sync");
-    for (const table of REALTIME_TABLES) {
+    const onLocalSync = () => {
+      if (activeChannel) {
+        void activeChannel.send({
+          type: "broadcast",
+          event: "ledger-updated",
+          payload: { ts: Date.now() },
+        });
+      }
+    };
+    window.addEventListener("duoledger:sync", onLocalSync);
+
+    async function initRealtime() {
+      // Ensure WebSocket carries the authenticated user's JWT so RLS allows postgres_changes
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (disposed) return;
+
+      if (session?.access_token) {
+        supabase.realtime.setAuth(session.access_token);
+      }
+
+      const channelName = workspaceId
+        ? `duoledger-ws-${workspaceId}`
+        : "duoledger-realtime-sync";
+
+      let channel = supabase.channel(channelName, {
+        config: { broadcast: { self: false } },
+      });
+
       channel = channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
+        "broadcast",
+        { event: "ledger-updated" },
         scheduleRefresh
       );
+
+      for (const table of REALTIME_TABLES) {
+        channel = channel.on(
+          "postgres_changes",
+          { event: "*", schema: "public", table },
+          scheduleRefresh
+        );
+      }
+
+      activeChannel = channel;
+      channel.subscribe((status) => {
+        if (disposed) return;
+        if (status === "SUBSCRIBED") {
+          setSynced(true);
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+          setSynced(false);
+        }
+      });
     }
 
-    channel.subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        setSynced(true);
-      } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
-        setSynced(false);
+    void initRealtime();
+
+    const { data: authSub } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (session?.access_token) {
+          supabase.realtime.setAuth(session.access_token);
+        }
       }
-    });
+    );
 
     return () => {
+      disposed = true;
       if (timer) clearTimeout(timer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      supabase.removeChannel(channel);
+      window.removeEventListener("duoledger:sync", onLocalSync);
+      authSub.subscription.unsubscribe();
+      if (activeChannel) {
+        void supabase.removeChannel(activeChannel);
+      }
     };
-  }, [router]);
+  }, [router, workspaceId]);
 
   return (
     <span

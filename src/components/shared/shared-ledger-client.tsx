@@ -48,6 +48,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { Database, UpiEntry } from "@/types/database";
 import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
+import { triggerLiveSync } from "@/components/layout/realtime-sync";
 import type { z } from "zod";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
@@ -176,6 +177,7 @@ export function SharedLedgerClient({
     setMsg(null);
     const res = await createSharedExpenseAction(values);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? "Shared expense saved." });
       expenseForm.reset({
         ...expenseForm.getValues(),
@@ -195,6 +197,7 @@ export function SharedLedgerClient({
     setMsg(null);
     const res = await createSettlementAction(values);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? "Settlement recorded." });
       settlementForm.reset({
         ...settlementForm.getValues(),
@@ -220,6 +223,7 @@ export function SharedLedgerClient({
       accountId
     );
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
     } else {
       setMsg({ type: "destructive", text: res.error });
@@ -240,6 +244,7 @@ export function SharedLedgerClient({
     setReviewingId(tx.id);
     const res = await requestSharedTransactionDeleteAction(tx.id);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? "Updated." });
     } else {
       setMsg({ type: "destructive", text: res.error });
@@ -252,6 +257,7 @@ export function SharedLedgerClient({
     setReviewingId(txId);
     const res = await reviewSharedTransactionDeleteAction(txId, approve);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? "Updated." });
     } else {
       setMsg({ type: "destructive", text: res.error });

@@ -29,6 +29,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { Database, UpiEntry } from "@/types/database";
 import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
+import { triggerLiveSync } from "@/components/layout/realtime-sync";
 import type { z } from "zod";
 
 type LoanRow = Database["public"]["Tables"]["loans"]["Row"];
@@ -145,6 +146,7 @@ export function LoansClient({
     setMsg(null);
     const res = await createLoanAction(values);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({
         type: "success",
         text: res.message ?? "Long-term payment recorded.",
@@ -173,6 +175,7 @@ export function LoansClient({
     setReviewingId(loanId);
     const res = await reviewLongTermPaymentAction(loanId, decision, accountId);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? `Marked ${decision}.` });
     } else {
       setMsg({ type: "destructive", text: res.error });
@@ -184,6 +187,7 @@ export function LoansClient({
     setMsg(null);
     const res = await recordLoanRepaymentAction(values);
     if (res.ok) {
+      triggerLiveSync();
       setMsg({ type: "success", text: res.message ?? "Payment recorded." });
       setActiveLoanId(null);
       repaymentForm.reset();

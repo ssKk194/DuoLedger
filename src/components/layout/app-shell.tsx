@@ -22,6 +22,7 @@ import { MobileMercuryDock } from "@/components/layout/mobile-mercury-dock";
 import { UniversalSearch } from "@/components/layout/universal-search";
 
 interface AppShellProps {
+  workspaceId?: string;
   workspaceName: string;
   userDisplayName: string;
   userEmail: string;
@@ -30,6 +31,7 @@ interface AppShellProps {
 }
 
 export function AppShell({
+  workspaceId = "",
   workspaceName,
   userDisplayName,
   userEmail,
@@ -306,7 +308,7 @@ export function AppShell({
                 }
               }}
             />
-            <RealtimeSyncStatus />
+            <RealtimeSyncStatus workspaceId={workspaceId} />
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 sm:inline-block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
               INR (₹) · IST
             </span>
