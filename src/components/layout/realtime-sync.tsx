@@ -5,6 +5,22 @@ import { useRouter } from "next/navigation";
 import { Wifi, WifiOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
+const REALTIME_TABLES = [
+  "transactions",
+  "transaction_splits",
+  "loans",
+  "loan_repayments",
+  "accounts",
+  "workspace_members",
+  "external_long_term_payments",
+  "external_long_term_repayments",
+  "budgets",
+  "recurring_payments",
+  "orders",
+  "train_tickets",
+  "profiles",
+] as const;
+
 export function RealtimeSyncStatus() {
   const router = useRouter();
   const [online, setOnline] = useState(true);
@@ -19,53 +35,50 @@ export function RealtimeSyncStatus() {
     };
     const onOffline = () => setOnline(false);
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        startTransition(() => router.refresh());
+      }
+    };
+
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = () => {
       if (timer) clearTimeout(timer);
-      // Debounce and wrap in startTransition so remote updates never block UI clicks
+      // Fast 250ms debounce wrapped in startTransition for near-instant live sync
       timer = setTimeout(() => {
         startTransition(() => {
           router.refresh();
         });
-      }, 1500);
+      }, 250);
     };
 
-    const channel = supabase
-      .channel("duoledger-realtime-sync")
-      .on(
+    let channel = supabase.channel("duoledger-realtime-sync");
+    for (const table of REALTIME_TABLES) {
+      channel = channel.on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "transactions" },
+        { event: "*", schema: "public", table },
         scheduleRefresh
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "loans" },
-        scheduleRefresh
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "accounts" },
-        scheduleRefresh
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "workspace_members" },
-        scheduleRefresh
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setSynced(true);
-        }
-      });
+      );
+    }
+
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        setSynced(true);
+      } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+        setSynced(false);
+      }
+    });
 
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       supabase.removeChannel(channel);
     };
   }, [router]);
