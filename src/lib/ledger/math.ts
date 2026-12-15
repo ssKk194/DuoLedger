@@ -168,7 +168,11 @@ export function computePayBreakdownByPartnerAccount(params: {
   if (totalOwedPaise <= 0) return [];
 
   const buckets = new Map<string, number>();
+  const settledByAcc = new Map<string, number>();
+  let unlinkedSettled = 0;
 
+  // Pass 1: Aggregate gross owed per partner account AND settlements per destination account
+  // (Order-independent so newest-first DB queries work accurately!)
   for (const tx of transactions) {
     if (tx.status !== "approved") continue;
 
@@ -186,13 +190,42 @@ export function computePayBreakdownByPartnerAccount(params: {
     } else if (
       (tx.transaction_type === "settlement" ||
         tx.transaction_type === "reimbursement") &&
-      tx.actual_payer_id === currentUserId &&
-      tx.destination_account_id
+      tx.actual_payer_id === currentUserId
     ) {
-      const key = tx.destination_account_id;
-      if (buckets.has(key)) {
-        buckets.set(key, Math.max(0, (buckets.get(key) ?? 0) - tx.amount_paise));
+      if (tx.destination_account_id) {
+        settledByAcc.set(
+          tx.destination_account_id,
+          (settledByAcc.get(tx.destination_account_id) ?? 0) + tx.amount_paise
+        );
+      } else {
+        unlinkedSettled += tx.amount_paise;
       }
+    }
+  }
+
+  // Pass 2: Subtract settlements directed to each specific account
+  for (const [accId, settled] of settledByAcc.entries()) {
+    if (buckets.has(accId)) {
+      buckets.set(accId, Math.max(0, (buckets.get(accId) ?? 0) - settled));
+    } else {
+      unlinkedSettled += settled;
+    }
+  }
+
+  // Pass 3: Apply any unlinked settlements against __unlinked__ first, then remaining buckets
+  if (unlinkedSettled > 0) {
+    if (buckets.has("__unlinked__")) {
+      const u = buckets.get("__unlinked__") ?? 0;
+      const used = Math.min(u, unlinkedSettled);
+      buckets.set("__unlinked__", u - used);
+      unlinkedSettled -= used;
+    }
+    for (const [key, val] of buckets.entries()) {
+      if (unlinkedSettled <= 0) break;
+      if (val <= 0) continue;
+      const used = Math.min(val, unlinkedSettled);
+      buckets.set(key, val - used);
+      unlinkedSettled -= used;
     }
   }
 
@@ -217,21 +250,30 @@ export function computePayBreakdownByPartnerAccount(params: {
     return [];
   }
 
-  // If net owed differs from rawPositive sum (e.g. offsetting expenses or unlinked settlements),
-  // scale deterministically so the breakdown always equals totalOwedPaise.
-  if (sumPositive !== totalOwedPaise && sumPositive > 0) {
-    let running = 0;
-    return rawPositive.map((item, idx) => {
-      if (idx === rawPositive.length - 1) {
-        return {
-          ...item,
-          amountPaise: Math.max(0, totalOwedPaise - running),
-        };
+  // Pass 4: Reconcile any remaining difference (e.g. offsetting expenses you paid for partner)
+  // by reducing from __unlinked__ / oldest buckets first rather than distorting all amounts.
+  if (sumPositive > totalOwedPaise) {
+    let excess = sumPositive - totalOwedPaise;
+    const adjusted = rawPositive.map((item) => ({ ...item }));
+    // Prefer reducing unlinked first
+    for (const item of adjusted) {
+      if (excess <= 0) break;
+      if (item.accountId === null && item.amountPaise > 0) {
+        const cut = Math.min(item.amountPaise, excess);
+        item.amountPaise -= cut;
+        excess -= cut;
       }
-      const scaled = Math.round((item.amountPaise / sumPositive) * totalOwedPaise);
-      running += scaled;
-      return { ...item, amountPaise: scaled };
-    }).filter((item) => item.amountPaise > 0);
+    }
+    // Then reduce remaining excess from buckets
+    for (const item of adjusted) {
+      if (excess <= 0) break;
+      if (item.amountPaise > 0) {
+        const cut = Math.min(item.amountPaise, excess);
+        item.amountPaise -= cut;
+        excess -= cut;
+      }
+    }
+    return adjusted.filter((item) => item.amountPaise > 0);
   }
 
   return rawPositive;

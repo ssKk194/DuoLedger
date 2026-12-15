@@ -214,4 +214,56 @@ describe("DuoLedger Deterministic Financial Math", () => {
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
     ]);
   });
+
+  it("handles newest-first transactions where a settlement to SBI occurs after expenses", () => {
+    const breakdown = computePayBreakdownByPartnerAccount({
+      transactions: [
+        // Newest first (just like Supabase order("occurred_at", { ascending: false }))
+        {
+          id: "tx-settle-sbi",
+          transaction_type: "settlement",
+          status: "approved",
+          actual_payer_id: USER_B,
+          destination_account_id: "acc-sbi",
+          amount_paise: 20000,
+          splits: [],
+        },
+        {
+          id: "tx-hdfc",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-hdfc",
+          amount_paise: 20000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 10000 },
+            { user_id: USER_B, share_amount_paise: 10000 },
+          ],
+        },
+        {
+          id: "tx-sbi",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-sbi",
+          amount_paise: 40000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 20000 },
+            { user_id: USER_B, share_amount_paise: 20000 },
+          ],
+        },
+      ],
+      currentUserId: USER_B,
+      partnerId: USER_A,
+      partnerAccounts: [
+        { id: "acc-sbi", label: "SBI" },
+        { id: "acc-hdfc", label: "HDFC" },
+      ],
+      netBalancePaise: -10000,
+    });
+
+    expect(breakdown).toEqual([
+      { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
+    ]);
+  });
 });
