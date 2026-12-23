@@ -133,6 +133,7 @@ export interface SharedLedgerTx {
   actual_payer_id: string;
   account_id?: string | null;
   destination_account_id?: string | null;
+  occurred_at?: string;
   amount_paise: number;
   splits: Array<{ user_id: string; share_amount_paise: number }>;
 }
@@ -144,9 +145,8 @@ export interface PartnerAccountOwedBreakdown {
 }
 
 /**
- * When currentUser owes partner (netBalancePaise < 0), breaks down how much
- * is owed back to each of the partner's accounts based on the original payer's
- * account_id, minus any settlements already directed to that account.
+ * Clean chronological FIFO ledger for account-wise pay breakdown.
+ * Guarantees invariant: sum(breakdown.amountPaise) === Math.abs(netBalancePaise) when netBalancePaise < 0.
  */
 export function computePayBreakdownByPartnerAccount(params: {
   transactions: SharedLedgerTx[];
@@ -164,75 +164,107 @@ export function computePayBreakdownByPartnerAccount(params: {
   } = params;
 
   if (netBalancePaise >= 0) return [];
-  const totalOwedPaise = Math.abs(netBalancePaise);
-  if (totalOwedPaise <= 0) return [];
 
-  const buckets = new Map<string, number>();
-  const settledByAcc = new Map<string, number>();
-  let unlinkedSettled = 0;
+  // Process strictly in chronological order (oldest -> newest)
+  const chronological = [...transactions]
+    .filter((tx) => tx.status === "approved")
+    .sort((a, b) => {
+      const ta = a.occurred_at ? Date.parse(a.occurred_at) : 0;
+      const tb = b.occurred_at ? Date.parse(b.occurred_at) : 0;
+      if (ta !== tb) return ta - tb;
+      return a.id.localeCompare(b.id);
+    });
 
-  // Pass 1: Aggregate gross owed per partner account AND settlements per destination account
-  // (Order-independent so newest-first DB queries work accurately!)
-  for (const tx of transactions) {
-    if (tx.status !== "approved") continue;
+  // FIFO queue of active debts owed by currentUser to partner, tagged by partner account
+  const debtQueue: Array<{ key: string; amount: number }> = [];
+  let creditCarry = 0; // Excess credit currentUser has over partner
 
-    if (
-      tx.transaction_type === "shared_expense" &&
-      tx.actual_payer_id === partnerId
-    ) {
-      const myShare =
-        tx.splits.find((s) => s.user_id === currentUserId)
-          ?.share_amount_paise ?? 0;
-      if (myShare > 0) {
-        const key = tx.account_id ?? "__unlinked__";
-        buckets.set(key, (buckets.get(key) ?? 0) + myShare);
+  function addDebt(key: string, amount: number) {
+    let rem = amount;
+    if (creditCarry > 0) {
+      const absorbed = Math.min(creditCarry, rem);
+      creditCarry -= absorbed;
+      rem -= absorbed;
+    }
+    if (rem > 0) {
+      debtQueue.push({ key, amount: rem });
+    }
+  }
+
+  function reduceDebt(amount: number, preferredKey?: string | null) {
+    let rem = amount;
+
+    // 1. Reduce from preferred destination account first (if specified)
+    if (preferredKey) {
+      for (const entry of debtQueue) {
+        if (rem <= 0) break;
+        if (entry.key === preferredKey && entry.amount > 0) {
+          const cut = Math.min(entry.amount, rem);
+          entry.amount -= cut;
+          rem -= cut;
+        }
+      }
+    }
+
+    // 2. Reduce any remaining amount FIFO from oldest open debts
+    for (const entry of debtQueue) {
+      if (rem <= 0) break;
+      if (entry.amount > 0) {
+        const cut = Math.min(entry.amount, rem);
+        entry.amount -= cut;
+        rem -= cut;
+      }
+    }
+
+    // 3. Any remaining amount becomes creditCarry
+    if (rem > 0) {
+      creditCarry += rem;
+    }
+  }
+
+  for (const tx of chronological) {
+    if (tx.transaction_type === "shared_expense") {
+      if (tx.actual_payer_id === partnerId) {
+        const myShare =
+          tx.splits.find((s) => s.user_id === currentUserId)
+            ?.share_amount_paise ?? 0;
+        if (myShare > 0) {
+          addDebt(tx.account_id ?? "__unlinked__", myShare);
+        }
+      } else if (tx.actual_payer_id === currentUserId) {
+        const partnerShare =
+          tx.splits.find((s) => s.user_id === partnerId)
+            ?.share_amount_paise ?? 0;
+        if (partnerShare > 0) {
+          reduceDebt(partnerShare, null);
+        }
       }
     } else if (
-      (tx.transaction_type === "settlement" ||
-        tx.transaction_type === "reimbursement") &&
-      tx.actual_payer_id === currentUserId
+      tx.transaction_type === "settlement" ||
+      tx.transaction_type === "reimbursement"
     ) {
-      if (tx.destination_account_id) {
-        settledByAcc.set(
-          tx.destination_account_id,
-          (settledByAcc.get(tx.destination_account_id) ?? 0) + tx.amount_paise
-        );
-      } else {
-        unlinkedSettled += tx.amount_paise;
+      if (tx.actual_payer_id === currentUserId) {
+        reduceDebt(tx.amount_paise, tx.destination_account_id ?? null);
+      } else if (tx.actual_payer_id === partnerId) {
+        addDebt(tx.account_id ?? "__unlinked__", tx.amount_paise);
       }
     }
   }
 
-  // Pass 2: Subtract settlements directed to each specific account
-  for (const [accId, settled] of settledByAcc.entries()) {
-    if (buckets.has(accId)) {
-      buckets.set(accId, Math.max(0, (buckets.get(accId) ?? 0) - settled));
-    } else {
-      unlinkedSettled += settled;
-    }
-  }
-
-  // Pass 3: Apply any unlinked settlements against __unlinked__ first, then remaining buckets
-  if (unlinkedSettled > 0) {
-    if (buckets.has("__unlinked__")) {
-      const u = buckets.get("__unlinked__") ?? 0;
-      const used = Math.min(u, unlinkedSettled);
-      buckets.set("__unlinked__", u - used);
-      unlinkedSettled -= used;
-    }
-    for (const [key, val] of buckets.entries()) {
-      if (unlinkedSettled <= 0) break;
-      if (val <= 0) continue;
-      const used = Math.min(val, unlinkedSettled);
-      buckets.set(key, val - used);
-      unlinkedSettled -= used;
-    }
+  // Aggregate remaining open debts by partner account
+  const totalsByAccount = new Map<string, number>();
+  for (const entry of debtQueue) {
+    if (entry.amount <= 0) continue;
+    totalsByAccount.set(
+      entry.key,
+      (totalsByAccount.get(entry.key) ?? 0) + entry.amount
+    );
   }
 
   const labelMap = new Map(partnerAccounts.map((a) => [a.id, a.label]));
   const result: PartnerAccountOwedBreakdown[] = [];
 
-  for (const [key, amount] of buckets.entries()) {
+  for (const [key, amount] of totalsByAccount.entries()) {
     if (amount <= 0) continue;
     result.push({
       accountId: key === "__unlinked__" ? null : key,
@@ -244,7 +276,6 @@ export function computePayBreakdownByPartnerAccount(params: {
     });
   }
 
-  // Deterministic, constant sort order (alphabetical by label, unlinked last)
   result.sort((a, b) => {
     if (a.accountId === null && b.accountId !== null) return 1;
     if (a.accountId !== null && b.accountId === null) return -1;

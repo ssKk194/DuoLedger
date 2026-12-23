@@ -303,16 +303,7 @@ export function SharedLedgerClient({
             </Badge>
           </div>
 
-          {netBalancePaise < 0 && payBreakdownByAccount.length > 0 && (() => {
-            const breakdownSum = payBreakdownByAccount.reduce(
-              (s, i) => s + i.amountPaise,
-              0
-            );
-            const offsetPaise = Math.max(
-              0,
-              breakdownSum - Math.abs(netBalancePaise)
-            );
-            return (
+          {netBalancePaise < 0 && payBreakdownByAccount.length > 0 && (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
               <p className="mb-2 text-xs font-semibold text-amber-900 dark:text-amber-300">
                 Pay Breakdown by {partnerName}&apos;s Account
@@ -358,12 +349,9 @@ export function SharedLedgerClient({
               </div>
               <p className="mt-1.5 text-[11px] text-amber-800/80 dark:text-amber-400/80">
                 Tap any account above to pre-fill the settlement form below.
-                {offsetPaise > 0 &&
-                  ` (Includes ${formatPaiseToINR(offsetPaise)} offset from shared expenses you paid.)`}
               </p>
             </div>
-            );
-          })()}
+          )}
 
           {netBalancePaise < 0 && partnerUpis.length > 0 && (
             <UpiPaymentHelper

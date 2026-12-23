@@ -225,6 +225,7 @@ describe("DuoLedger Deterministic Financial Math", () => {
           status: "approved",
           actual_payer_id: USER_B,
           destination_account_id: "acc-sbi",
+          occurred_at: "2026-12-12T10:00:00.000Z",
           amount_paise: 20000,
           splits: [],
         },
@@ -234,6 +235,7 @@ describe("DuoLedger Deterministic Financial Math", () => {
           status: "approved",
           actual_payer_id: USER_A,
           account_id: "acc-hdfc",
+          occurred_at: "2026-12-11T10:00:00.000Z",
           amount_paise: 20000,
           splits: [
             { user_id: USER_A, share_amount_paise: 10000 },
@@ -246,6 +248,7 @@ describe("DuoLedger Deterministic Financial Math", () => {
           status: "approved",
           actual_payer_id: USER_A,
           account_id: "acc-sbi",
+          occurred_at: "2026-12-10T10:00:00.000Z",
           amount_paise: 40000,
           splits: [
             { user_id: USER_A, share_amount_paise: 20000 },
@@ -265,5 +268,67 @@ describe("DuoLedger Deterministic Financial Math", () => {
     expect(breakdown).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
     ]);
+  });
+
+  it("handles credit carry and offsetting expenses so breakdown always sums to exact net owed", () => {
+    const txs = [
+      {
+        id: "1-you-paid",
+        transaction_type: "shared_expense" as const,
+        status: "approved" as const,
+        actual_payer_id: USER_B,
+        occurred_at: "2026-12-09T10:00:00.000Z",
+        amount_paise: 10000, // Partner owes you 5000
+        splits: [
+          { user_id: USER_A, share_amount_paise: 5000 },
+          { user_id: USER_B, share_amount_paise: 5000 },
+        ],
+      },
+      {
+        id: "2-sbi",
+        transaction_type: "shared_expense" as const,
+        status: "approved" as const,
+        actual_payer_id: USER_A,
+        account_id: "acc-sbi",
+        occurred_at: "2026-12-10T10:00:00.000Z",
+        amount_paise: 40000, // You owe 20000 - 5000 credit = 15000
+        splits: [
+          { user_id: USER_A, share_amount_paise: 20000 },
+          { user_id: USER_B, share_amount_paise: 20000 },
+        ],
+      },
+      {
+        id: "3-hdfc",
+        transaction_type: "shared_expense" as const,
+        status: "approved" as const,
+        actual_payer_id: USER_A,
+        account_id: "acc-hdfc",
+        occurred_at: "2026-12-11T10:00:00.000Z",
+        amount_paise: 20000, // You owe 10000
+        splits: [
+          { user_id: USER_A, share_amount_paise: 10000 },
+          { user_id: USER_B, share_amount_paise: 10000 },
+        ],
+      },
+    ];
+    const net = computeNetSharedBalancePaise(txs, USER_B, USER_A);
+    expect(net).toBe(-25000);
+
+    const breakdown = computePayBreakdownByPartnerAccount({
+      transactions: txs,
+      currentUserId: USER_B,
+      partnerId: USER_A,
+      partnerAccounts: [
+        { id: "acc-sbi", label: "SBI" },
+        { id: "acc-hdfc", label: "HDFC" },
+      ],
+      netBalancePaise: net,
+    });
+
+    expect(breakdown).toEqual([
+      { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 15000 },
+    ]);
+    expect(breakdown.reduce((s, x) => s + x.amountPaise, 0)).toBe(25000);
   });
 });
