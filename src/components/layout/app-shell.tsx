@@ -279,9 +279,9 @@ export function AppShell({
         {pendingHref && (
           <div
             aria-hidden="true"
-            className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-slate-200/50 dark:bg-slate-800/50"
+            className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-slate-200/40 dark:bg-slate-800/40"
           >
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-slate-900 dark:bg-slate-100" />
+            <div className="h-full w-2/5 animate-nav-progress rounded-full bg-[#ffa98a] lg:bg-[#D9A870]" />
           </div>
         )}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-6 lg:h-16 dark:border-slate-800/80 dark:bg-slate-950/80">
@@ -368,15 +368,7 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-8">
-          <div
-            key={pathname}
-            className={cn(
-              "mx-auto max-w-6xl animate-tab-enter transition-opacity duration-150",
-              pendingHref && "opacity-75"
-            )}
-          >
-            {children}
-          </div>
+          <div className="mx-auto max-w-6xl">{children}</div>
         </main>
 
         <MobileMercuryDock
