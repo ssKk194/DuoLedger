@@ -169,7 +169,7 @@ export function SharedLedgerClient({
                   label: a.nickname || a.account_name,
                 })),
         })
-      : { accounts: [], unlinkedOffsetPaise: 0 };
+      : { accounts: [] };
 
   const pendingForReview = sharedTransactions.filter(
     (t) => t.status === "pending_review"
@@ -375,13 +375,7 @@ export function SharedLedgerClient({
               <p className="mt-1.5 text-[11px] text-amber-800/80 dark:text-amber-400/80">
                 {netBalancePaise < 0
                   ? "Tap any account above to pre-fill the settlement form below."
-                  : "Direct per-account breakdown of approved shared expenses minus settlements received."}
-                {accountBreakdown.unlinkedOffsetPaise > 0 &&
-                  ` (Offset of ${formatPaiseToINR(accountBreakdown.unlinkedOffsetPaise)} from ${
-                    netBalancePaise < 0
-                      ? "expenses you paid / unlinked settlements"
-                      : `expenses ${partnerName} paid / unlinked settlements`
-                  } reduces the net total above.)`}
+                  : "Total owed per account from approved shared expenses minus direct settlements."}
               </p>
             </div>
           )}

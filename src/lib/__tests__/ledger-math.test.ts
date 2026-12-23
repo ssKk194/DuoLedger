@@ -212,7 +212,6 @@ describe("DuoLedger Deterministic Financial Math", () => {
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
       { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
     ]);
-    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 
   it("subtracts settlements directed to SBI regardless of transaction order", () => {
@@ -266,10 +265,9 @@ describe("DuoLedger Deterministic Financial Math", () => {
     expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
     ]);
-    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 
-  it("deducts offsetting expenses FIFO so account pills always sum to exact net balance", () => {
+  it("ignores offsetting expenses and simply calculates total owed per account", () => {
     const breakdown = computeDirectAccountBreakdown({
       transactions: [
         {
@@ -321,9 +319,7 @@ describe("DuoLedger Deterministic Financial Math", () => {
 
     expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
-      { accountId: "acc-sbi", label: "SBI", amountPaise: 15000 },
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
     ]);
-    expect(breakdown.accounts.reduce((s, a) => s + a.amountPaise, 0)).toBe(25000);
-    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 });
