@@ -106,6 +106,8 @@ export function MobileMercuryDock({
   });
 
   const pillRef = useRef<HTMLDivElement | null>(null);
+  const rafIdRef = useRef<number>(0);
+  const startSpringRef = useRef<() => void>(() => {});
   const [pillReady, setPillReady] = useState(false);
 
   const applyPillStyle = (x: number, w: number, squash: number) => {
@@ -187,11 +189,12 @@ export function MobileMercuryDock({
       requestAnimationFrame(() =>
         applyPillStyle(nextTarget.left, nextTarget.width, 1)
       );
+    } else {
+      startSpringRef.current();
     }
   }, [activeTabId]);
 
   useEffect(() => {
-    let rafId = 0;
     let lastTime = performance.now();
 
     const stiffness = 480;
@@ -205,8 +208,10 @@ export function MobileMercuryDock({
       const t = targetRef.current;
       const d = dragRef.current;
       const container = scrollContainerRef.current;
+      let keepRunning = false;
 
       if (d.active && d.hasMoved && container) {
+        keepRunning = true;
         const rect = container.getBoundingClientRect();
         const maxTrackX = Math.max(0, container.scrollWidth - s.w);
         const pointerInTrack = d.clientX - rect.left + container.scrollLeft;
@@ -231,6 +236,8 @@ export function MobileMercuryDock({
         const squash = clamp(1 - speed * 0.00018, 0.9, 1);
 
         applyPillStyle(s.x, s.w, squash);
+      } else if (d.active) {
+        keepRunning = true;
       } else if (s.initialized) {
         const ax = (t.left - s.x) * stiffness - s.vx * damping;
         s.vx += ax * dt;
@@ -256,15 +263,33 @@ export function MobileMercuryDock({
           s.vw = 0;
           applyPillStyle(t.left, t.width, 1);
         } else {
+          keepRunning = true;
           applyPillStyle(s.x - stretch / 2, s.w + stretch, squash);
         }
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (keepRunning) {
+        rafIdRef.current = requestAnimationFrame(tick);
+      } else {
+        rafIdRef.current = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const startSpring = () => {
+      if (rafIdRef.current !== 0) return;
+      lastTime = performance.now();
+      rafIdRef.current = requestAnimationFrame(tick);
+    };
+
+    startSpringRef.current = startSpring;
+    startSpring();
+
+    return () => {
+      if (rafIdRef.current !== 0) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -297,6 +322,7 @@ export function MobileMercuryDock({
       dragVel: 0,
       hoveredId: activeTabId,
     };
+    startSpringRef.current();
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -347,6 +373,7 @@ export function MobileMercuryDock({
         activateTab(tab);
       }
     }
+    startSpringRef.current();
   }
 
   const highlightedId = hoveredId ?? activeTabId;
@@ -410,7 +437,7 @@ export function MobileMercuryDock({
       )}
 
       {/* Compact 7-Option Mercury Glass Dock */}
-      <div className="pointer-events-auto mx-auto max-w-md overflow-hidden rounded-full border border-white/15 bg-slate-950/88 p-1 shadow-[0_14px_40px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl saturate-150">
+      <div className="pointer-events-auto mx-auto max-w-md overflow-hidden rounded-full border border-white/15 bg-slate-950/92 p-1 shadow-[0_14px_40px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.06)] backdrop-blur-md">
         <div
           ref={scrollContainerRef}
           onPointerDown={handlePointerDown}

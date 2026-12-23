@@ -284,7 +284,7 @@ export function AppShell({
             <div className="h-full w-2/5 animate-nav-progress rounded-full bg-[#ffa98a] lg:bg-[#D9A870]" />
           </div>
         )}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-6 lg:h-16 dark:border-slate-800/80 dark:bg-slate-950/80">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/70 bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:h-16 dark:border-slate-800/80 dark:bg-slate-950/95">
           <div className="flex items-center gap-3">
             <button
               type="button"
