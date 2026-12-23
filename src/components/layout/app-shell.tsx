@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { RealtimeSyncStatus } from "@/components/layout/realtime-sync";
 import { MobileMercuryDock } from "@/components/layout/mobile-mercury-dock";
 import { UniversalSearch } from "@/components/layout/universal-search";
+import { FloatingAgent } from "@/components/layout/floating-agent";
 
 interface AppShellProps {
   workspaceId?: string;
@@ -383,6 +384,7 @@ export function AppShell({
           effectivePath={effectivePath}
           onSelectHref={(href) => setPendingHref(href)}
         />
+        <FloatingAgent />
       </div>
     </div>
   );
