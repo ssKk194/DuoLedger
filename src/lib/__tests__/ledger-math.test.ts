@@ -5,7 +5,7 @@ import {
   computeNetSharedBalancePaise,
   computeIncomeExpenseSummary,
   computeMonthlyIncomeExpenseSummary,
-  computePayBreakdownByPartnerAccount,
+  computeDirectAccountBreakdown,
 } from "@/lib/ledger/math";
 
 const USER_A = "00000000-0000-0000-0000-000000000001";
@@ -172,8 +172,8 @@ describe("DuoLedger Deterministic Financial Math", () => {
     expect(monthly.monthNetPaise).toBe(50000);
   });
 
-  it("computes account-wise pay breakdown when user owes partner across multiple accounts", () => {
-    const breakdown = computePayBreakdownByPartnerAccount({
+  it("computes direct per-account breakdown when user owes partner across multiple accounts", () => {
+    const breakdown = computeDirectAccountBreakdown({
       transactions: [
         {
           id: "tx-sbi",
@@ -200,25 +200,24 @@ describe("DuoLedger Deterministic Financial Math", () => {
           ],
         },
       ],
-      currentUserId: USER_B,
-      partnerId: USER_A,
-      partnerAccounts: [
+      creditorId: USER_A,
+      debtorId: USER_B,
+      creditorAccounts: [
         { id: "acc-sbi", label: "SBI" },
         { id: "acc-hdfc", label: "HDFC" },
       ],
-      netBalancePaise: -30000,
     });
 
-    expect(breakdown).toEqual([
+    expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
       { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
     ]);
+    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 
-  it("handles newest-first transactions where a settlement to SBI occurs after expenses", () => {
-    const breakdown = computePayBreakdownByPartnerAccount({
+  it("subtracts settlements directed to SBI regardless of transaction order", () => {
+    const breakdown = computeDirectAccountBreakdown({
       transactions: [
-        // Newest first (just like Supabase order("occurred_at", { ascending: false }))
         {
           id: "tx-settle-sbi",
           transaction_type: "settlement",
@@ -256,79 +255,74 @@ describe("DuoLedger Deterministic Financial Math", () => {
           ],
         },
       ],
-      currentUserId: USER_B,
-      partnerId: USER_A,
-      partnerAccounts: [
+      creditorId: USER_A,
+      debtorId: USER_B,
+      creditorAccounts: [
         { id: "acc-sbi", label: "SBI" },
         { id: "acc-hdfc", label: "HDFC" },
       ],
-      netBalancePaise: -10000,
     });
 
-    expect(breakdown).toEqual([
+    expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
     ]);
+    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 
-  it("handles credit carry and offsetting expenses so breakdown always sums to exact net owed", () => {
-    const txs = [
-      {
-        id: "1-you-paid",
-        transaction_type: "shared_expense" as const,
-        status: "approved" as const,
-        actual_payer_id: USER_B,
-        occurred_at: "2026-12-09T10:00:00.000Z",
-        amount_paise: 10000, // Partner owes you 5000
-        splits: [
-          { user_id: USER_A, share_amount_paise: 5000 },
-          { user_id: USER_B, share_amount_paise: 5000 },
-        ],
-      },
-      {
-        id: "2-sbi",
-        transaction_type: "shared_expense" as const,
-        status: "approved" as const,
-        actual_payer_id: USER_A,
-        account_id: "acc-sbi",
-        occurred_at: "2026-12-10T10:00:00.000Z",
-        amount_paise: 40000, // You owe 20000 - 5000 credit = 15000
-        splits: [
-          { user_id: USER_A, share_amount_paise: 20000 },
-          { user_id: USER_B, share_amount_paise: 20000 },
-        ],
-      },
-      {
-        id: "3-hdfc",
-        transaction_type: "shared_expense" as const,
-        status: "approved" as const,
-        actual_payer_id: USER_A,
-        account_id: "acc-hdfc",
-        occurred_at: "2026-12-11T10:00:00.000Z",
-        amount_paise: 20000, // You owe 10000
-        splits: [
-          { user_id: USER_A, share_amount_paise: 10000 },
-          { user_id: USER_B, share_amount_paise: 10000 },
-        ],
-      },
-    ];
-    const net = computeNetSharedBalancePaise(txs, USER_B, USER_A);
-    expect(net).toBe(-25000);
-
-    const breakdown = computePayBreakdownByPartnerAccount({
-      transactions: txs,
-      currentUserId: USER_B,
-      partnerId: USER_A,
-      partnerAccounts: [
+  it("keeps exact per-account amounts constant and reports offsetting expenses separately", () => {
+    const breakdown = computeDirectAccountBreakdown({
+      transactions: [
+        {
+          id: "1-you-paid",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_B,
+          occurred_at: "2026-12-09T10:00:00.000Z",
+          amount_paise: 10000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 5000 },
+            { user_id: USER_B, share_amount_paise: 5000 },
+          ],
+        },
+        {
+          id: "2-sbi",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-sbi",
+          occurred_at: "2026-12-10T10:00:00.000Z",
+          amount_paise: 40000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 20000 },
+            { user_id: USER_B, share_amount_paise: 20000 },
+          ],
+        },
+        {
+          id: "3-hdfc",
+          transaction_type: "shared_expense",
+          status: "approved",
+          actual_payer_id: USER_A,
+          account_id: "acc-hdfc",
+          occurred_at: "2026-12-11T10:00:00.000Z",
+          amount_paise: 20000,
+          splits: [
+            { user_id: USER_A, share_amount_paise: 10000 },
+            { user_id: USER_B, share_amount_paise: 10000 },
+          ],
+        },
+      ],
+      creditorId: USER_A,
+      debtorId: USER_B,
+      creditorAccounts: [
         { id: "acc-sbi", label: "SBI" },
         { id: "acc-hdfc", label: "HDFC" },
       ],
-      netBalancePaise: net,
     });
 
-    expect(breakdown).toEqual([
+    expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
-      { accountId: "acc-sbi", label: "SBI", amountPaise: 15000 },
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
     ]);
-    expect(breakdown.reduce((s, x) => s + x.amountPaise, 0)).toBe(25000);
+    expect(breakdown.unlinkedOffsetPaise).toBe(5000);
   });
 });

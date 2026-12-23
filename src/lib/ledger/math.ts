@@ -145,134 +145,84 @@ export interface PartnerAccountOwedBreakdown {
 }
 
 /**
- * Clean chronological FIFO ledger for account-wise pay breakdown.
- * Guarantees invariant: sum(breakdown.amountPaise) === Math.abs(netBalancePaise) when netBalancePaise < 0.
+ * Pure, deterministic per-account breakdown (zero FIFO / scaling / guessing):
+ * For a given creditor (creditorId) and debtor (debtorId):
+ *   owedForAccount(acc) = sum(debtor's share on approved shared_expenses paid by creditor from acc)
+ *                       - sum(approved settlements/reimbursements paid by debtor to destination_account_id = acc)
+ *
+ * Every rupee is 100% directly traceable to that exact account.
  */
-export function computePayBreakdownByPartnerAccount(params: {
+export function computeDirectAccountBreakdown(params: {
   transactions: SharedLedgerTx[];
-  currentUserId: string;
-  partnerId: string;
-  partnerAccounts: Array<{ id: string; label: string }>;
-  netBalancePaise: number;
-}): PartnerAccountOwedBreakdown[] {
-  const {
-    transactions,
-    currentUserId,
-    partnerId,
-    partnerAccounts,
-    netBalancePaise,
-  } = params;
+  creditorId: string;
+  debtorId: string;
+  creditorAccounts: Array<{ id: string; label: string }>;
+}): {
+  accounts: PartnerAccountOwedBreakdown[];
+  unlinkedOffsetPaise: number;
+} {
+  const { transactions, creditorId, debtorId, creditorAccounts } = params;
 
-  if (netBalancePaise >= 0) return [];
+  const grossByAcc = new Map<string, number>();
+  const settledByAcc = new Map<string, number>();
+  let unlinkedOffsetPaise = 0;
 
-  // Process strictly in chronological order (oldest -> newest)
-  const chronological = [...transactions]
-    .filter((tx) => tx.status === "approved")
-    .sort((a, b) => {
-      const ta = a.occurred_at ? Date.parse(a.occurred_at) : 0;
-      const tb = b.occurred_at ? Date.parse(b.occurred_at) : 0;
-      if (ta !== tb) return ta - tb;
-      return a.id.localeCompare(b.id);
-    });
+  for (const tx of transactions) {
+    if (tx.status !== "approved") continue;
 
-  // FIFO queue of active debts owed by currentUser to partner, tagged by partner account
-  const debtQueue: Array<{ key: string; amount: number }> = [];
-  let creditCarry = 0; // Excess credit currentUser has over partner
-
-  function addDebt(key: string, amount: number) {
-    let rem = amount;
-    if (creditCarry > 0) {
-      const absorbed = Math.min(creditCarry, rem);
-      creditCarry -= absorbed;
-      rem -= absorbed;
-    }
-    if (rem > 0) {
-      debtQueue.push({ key, amount: rem });
-    }
-  }
-
-  function reduceDebt(amount: number, preferredKey?: string | null) {
-    let rem = amount;
-
-    // 1. Reduce from preferred destination account first (if specified)
-    if (preferredKey) {
-      for (const entry of debtQueue) {
-        if (rem <= 0) break;
-        if (entry.key === preferredKey && entry.amount > 0) {
-          const cut = Math.min(entry.amount, rem);
-          entry.amount -= cut;
-          rem -= cut;
-        }
-      }
-    }
-
-    // 2. Reduce any remaining amount FIFO from oldest open debts
-    for (const entry of debtQueue) {
-      if (rem <= 0) break;
-      if (entry.amount > 0) {
-        const cut = Math.min(entry.amount, rem);
-        entry.amount -= cut;
-        rem -= cut;
-      }
-    }
-
-    // 3. Any remaining amount becomes creditCarry
-    if (rem > 0) {
-      creditCarry += rem;
-    }
-  }
-
-  for (const tx of chronological) {
     if (tx.transaction_type === "shared_expense") {
-      if (tx.actual_payer_id === partnerId) {
-        const myShare =
-          tx.splits.find((s) => s.user_id === currentUserId)
-            ?.share_amount_paise ?? 0;
-        if (myShare > 0) {
-          addDebt(tx.account_id ?? "__unlinked__", myShare);
+      if (tx.actual_payer_id === creditorId) {
+        const debtorShare =
+          tx.splits.find((s) => s.user_id === debtorId)?.share_amount_paise ??
+          0;
+        if (debtorShare > 0) {
+          const key = tx.account_id ?? "__unlinked__";
+          grossByAcc.set(key, (grossByAcc.get(key) ?? 0) + debtorShare);
         }
-      } else if (tx.actual_payer_id === currentUserId) {
-        const partnerShare =
-          tx.splits.find((s) => s.user_id === partnerId)
+      } else if (tx.actual_payer_id === debtorId) {
+        const creditorShare =
+          tx.splits.find((s) => s.user_id === creditorId)
             ?.share_amount_paise ?? 0;
-        if (partnerShare > 0) {
-          reduceDebt(partnerShare, null);
+        if (creditorShare > 0) {
+          unlinkedOffsetPaise += creditorShare;
         }
       }
     } else if (
       tx.transaction_type === "settlement" ||
       tx.transaction_type === "reimbursement"
     ) {
-      if (tx.actual_payer_id === currentUserId) {
-        reduceDebt(tx.amount_paise, tx.destination_account_id ?? null);
-      } else if (tx.actual_payer_id === partnerId) {
-        addDebt(tx.account_id ?? "__unlinked__", tx.amount_paise);
+      if (tx.actual_payer_id === debtorId) {
+        if (tx.destination_account_id) {
+          settledByAcc.set(
+            tx.destination_account_id,
+            (settledByAcc.get(tx.destination_account_id) ?? 0) +
+              tx.amount_paise
+          );
+        } else {
+          unlinkedOffsetPaise += tx.amount_paise;
+        }
+      } else if (tx.actual_payer_id === creditorId) {
+        // Creditor sent a settlement/reimbursement back to debtor
+        unlinkedOffsetPaise = Math.max(0, unlinkedOffsetPaise - tx.amount_paise);
       }
     }
   }
 
-  // Aggregate remaining open debts by partner account
-  const totalsByAccount = new Map<string, number>();
-  for (const entry of debtQueue) {
-    if (entry.amount <= 0) continue;
-    totalsByAccount.set(
-      entry.key,
-      (totalsByAccount.get(entry.key) ?? 0) + entry.amount
-    );
-  }
-
-  const labelMap = new Map(partnerAccounts.map((a) => [a.id, a.label]));
+  const labelMap = new Map(creditorAccounts.map((a) => [a.id, a.label]));
   const result: PartnerAccountOwedBreakdown[] = [];
 
-  for (const [key, amount] of totalsByAccount.entries()) {
-    if (amount <= 0) continue;
+  for (const [key, gross] of grossByAcc.entries()) {
+    const settled = key === "__unlinked__" ? 0 : (settledByAcc.get(key) ?? 0);
+    const remaining = gross - settled;
+    if (remaining <= 0) continue;
+
     result.push({
       accountId: key === "__unlinked__" ? null : key,
       label:
         key === "__unlinked__"
           ? "Other / Unlinked Account"
-          : (labelMap.get(key) ?? "Partner Account"),
-      amountPaise: amount,
+          : (labelMap.get(key) ?? "Account"),
+      amountPaise: remaining,
     });
   }
 
@@ -282,7 +232,7 @@ export function computePayBreakdownByPartnerAccount(params: {
     return a.label.localeCompare(b.label);
   });
 
-  return result;
+  return { accounts: result, unlinkedOffsetPaise };
 }
 
 /**

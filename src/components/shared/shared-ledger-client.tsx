@@ -26,7 +26,7 @@ import {
 } from "@/app/actions/ledger";
 import {
   computeNetSharedBalancePaise,
-  computePayBreakdownByPartnerAccount,
+  computeDirectAccountBreakdown,
 } from "@/lib/ledger/math";
 import {
   formatPaiseToINR,
@@ -155,16 +155,21 @@ export function SharedLedgerClient({
     ? computeNetSharedBalancePaise(sharedTransactions, currentUserId, partnerId)
     : 0;
 
-  const payBreakdownByAccount =
-    partnerId && netBalancePaise < 0
-      ? computePayBreakdownByPartnerAccount({
+  const accountBreakdown =
+    partnerId && netBalancePaise !== 0
+      ? computeDirectAccountBreakdown({
           transactions: sharedTransactions,
-          currentUserId,
-          partnerId,
-          partnerAccounts,
-          netBalancePaise,
+          creditorId: netBalancePaise < 0 ? partnerId : currentUserId,
+          debtorId: netBalancePaise < 0 ? currentUserId : partnerId,
+          creditorAccounts:
+            netBalancePaise < 0
+              ? partnerAccounts
+              : accounts.map((a) => ({
+                  id: a.id,
+                  label: a.nickname || a.account_name,
+                })),
         })
-      : [];
+      : { accounts: [], unlinkedOffsetPaise: 0 };
 
   const pendingForReview = sharedTransactions.filter(
     (t) => t.status === "pending_review"
@@ -303,52 +308,80 @@ export function SharedLedgerClient({
             </Badge>
           </div>
 
-          {netBalancePaise < 0 && payBreakdownByAccount.length > 0 && (
+          {netBalancePaise !== 0 && accountBreakdown.accounts.length > 0 && (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
               <p className="mb-2 text-xs font-semibold text-amber-900 dark:text-amber-300">
-                Pay Breakdown by {partnerName}&apos;s Account
+                {netBalancePaise < 0
+                  ? `Pay Breakdown by ${partnerName}'s Account`
+                  : `To Receive by Your Account`}
               </p>
               <div className="flex flex-wrap gap-2">
-                {payBreakdownByAccount.map((item) => (
-                  <button
-                    key={item.accountId ?? "unlinked"}
-                    type="button"
-                    onClick={() => {
-                      setSelectedPayAccount({
-                        accountId: item.accountId,
-                        amountPaise: item.amountPaise,
-                        label: item.label,
-                      });
-                      settlementForm.setValue("payerId", currentUserId);
-                      settlementForm.setValue(
-                        "amountInr",
-                        (item.amountPaise / 100).toFixed(2)
-                      );
-                      if (item.accountId) {
+                {accountBreakdown.accounts.map((item) =>
+                  netBalancePaise < 0 ? (
+                    <button
+                      key={item.accountId ?? "unlinked"}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPayAccount({
+                          accountId: item.accountId,
+                          amountPaise: item.amountPaise,
+                          label: item.label,
+                        });
+                        settlementForm.setValue("payerId", currentUserId);
                         settlementForm.setValue(
-                          "destinationAccountId",
-                          item.accountId
+                          "amountInr",
+                          (item.amountPaise / 100).toFixed(2)
                         );
-                      }
-                      document
-                        .getElementById("record-settlement-card")
-                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-                    }}
-                    className="inline-flex items-center gap-2 rounded-lg border border-amber-300/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-2xs transition-colors hover:bg-amber-100/60 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-amber-950/50"
-                    title="Click to pre-fill settlement for this account"
-                  >
-                    <span>
-                      Pay{" "}
-                      <strong className="tabular-nums">
-                        {formatPaiseToINR(item.amountPaise)}
-                      </strong>{" "}
-                      to <strong>{item.label}</strong>
+                        if (item.accountId) {
+                          settlementForm.setValue(
+                            "destinationAccountId",
+                            item.accountId
+                          );
+                        }
+                        document
+                          .getElementById("record-settlement-card")
+                          ?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "center",
+                          });
+                      }}
+                      className="inline-flex items-center gap-2 rounded-lg border border-amber-300/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-2xs transition-colors hover:bg-amber-100/60 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-amber-950/50"
+                      title="Click to pre-fill settlement for this account"
+                    >
+                      <span>
+                        Pay{" "}
+                        <strong className="tabular-nums">
+                          {formatPaiseToINR(item.amountPaise)}
+                        </strong>{" "}
+                        to <strong>{item.label}</strong>
+                      </span>
+                    </button>
+                  ) : (
+                    <span
+                      key={item.accountId ?? "unlinked"}
+                      className="inline-flex items-center gap-2 rounded-lg border border-emerald-300/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-2xs dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      <span>
+                        Receive{" "}
+                        <strong className="tabular-nums">
+                          {formatPaiseToINR(item.amountPaise)}
+                        </strong>{" "}
+                        in <strong>{item.label}</strong>
+                      </span>
                     </span>
-                  </button>
-                ))}
+                  )
+                )}
               </div>
               <p className="mt-1.5 text-[11px] text-amber-800/80 dark:text-amber-400/80">
-                Tap any account above to pre-fill the settlement form below.
+                {netBalancePaise < 0
+                  ? "Tap any account above to pre-fill the settlement form below."
+                  : "Direct per-account breakdown of approved shared expenses minus settlements received."}
+                {accountBreakdown.unlinkedOffsetPaise > 0 &&
+                  ` (Offset of ${formatPaiseToINR(accountBreakdown.unlinkedOffsetPaise)} from ${
+                    netBalancePaise < 0
+                      ? "expenses you paid / unlinked settlements"
+                      : `expenses ${partnerName} paid / unlinked settlements`
+                  } reduces the net total above.)`}
               </p>
             </div>
           )}
