@@ -10,8 +10,12 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
-import { Download, Search, ShieldAlert, BarChart3 } from "lucide-react";
-import { formatPaiseToINR, formatDateIST } from "@/lib/format";
+import { Download, Search, ShieldAlert, BarChart3, FileText, FileSpreadsheet } from "lucide-react";
+import { formatPaiseToINR, formatDateIST, formatDateTimeIST } from "@/lib/format";
+import {
+  buildAccountStatements,
+  formatSignedOrBlankInr,
+} from "@/lib/ledger/statement-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,8 +23,17 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { Database } from "@/types/database";
 
+type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
 type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
 type LoanRow = Database["public"]["Tables"]["loans"]["Row"];
+
+function htmlEscape(val: string): string {
+  return val
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function csvEscape(val: string | number): string {
   const s = String(val);
@@ -31,11 +44,13 @@ function csvEscape(val: string | number): string {
 }
 
 export function ReportsClient({
+  accounts = [],
   transactions,
   loans,
   currentUserId,
   requireExportConfirm,
 }: {
+  accounts?: AccountRow[];
   transactions: TransactionRow[];
   loans: LoanRow[];
   currentUserId: string;
@@ -43,6 +58,7 @@ export function ReportsClient({
 }) {
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState<"all" | "private_only" | "shared_only">("all");
+  const [exportAccountId, setExportAccountId] = useState<string>("all");
   const [exportWarning, setExportWarning] = useState<string | null>(null);
 
   const scopedTxs = useMemo(() => {
@@ -89,54 +105,248 @@ export function ReportsClient({
     URL.revokeObjectURL(url);
   }
 
-  function handleExportCsv(mode: "individual" | "shared") {
-    if (requireExportConfirm) {
-      const ok = window.confirm(
+  function confirmExport(message: string): boolean {
+    if (!requireExportConfirm) return true;
+    return window.confirm(message);
+  }
+
+  function getStatementsForExport() {
+    return buildAccountStatements({
+      accounts,
+      transactions,
+      filterAccountId: exportAccountId,
+    });
+  }
+
+  function handleExportCsv(mode: "accounts" | "shared") {
+    if (
+      !confirmExport(
         mode === "shared"
           ? "Export shared transactions to CSV? Private records are strictly excluded."
-          : "Export your authorized transactions to CSV? Keep this file secure."
-      );
-      if (!ok) return;
+          : "Export per-account statement(s) to CSV? Keep this file secure."
+      )
+    ) {
+      return;
     }
 
-    const rows = transactions.filter((t) =>
-      mode === "shared" ? t.visibility !== "private" : t.created_by === currentUserId
-    );
+    if (mode === "shared") {
+      const rows = transactions.filter((t) => t.visibility !== "private");
+      const header = [
+        "Date & Time (IST)",
+        "Type",
+        "Category",
+        "Description",
+        "Merchant",
+        "Channel",
+        "Status",
+        "Amount (INR)",
+        "Reference",
+      ].join(",");
+      const lines = rows.map((t) =>
+        [
+          csvEscape(formatDateTimeIST(t.occurred_at)),
+          csvEscape(t.transaction_type.replace(/_/g, " ")),
+          csvEscape(t.category),
+          csvEscape(t.description),
+          csvEscape(t.merchant_or_source),
+          csvEscape(t.payment_channel.replace(/_/g, " ")),
+          csvEscape(t.status.replace(/_/g, " ")),
+          (t.amount_paise / 100).toFixed(2),
+          csvEscape(t.reference_number),
+        ].join(",")
+      );
+      downloadFile(
+        [header, ...lines].join("\n"),
+        `duoledger-shared-${new Date().toISOString().slice(0, 10)}.csv`,
+        "text/csv;charset=utf-8;"
+      );
+      setExportWarning(`Exported ${rows.length} shared transaction(s) to CSV.`);
+      return;
+    }
 
-    const header = [
-      "Date",
-      "Type",
-      "Category",
-      "Description",
-      "Merchant",
-      "Channel",
-      "Visibility",
-      "Status",
-      "Amount_INR",
-      "Reference",
-    ].join(",");
+    const statements = getStatementsForExport();
+    const allLines: string[] = [];
 
-    const lines = rows.map((t) =>
-      [
-        csvEscape(t.occurred_at),
-        csvEscape(t.transaction_type),
-        csvEscape(t.category),
-        csvEscape(t.description),
-        csvEscape(t.merchant_or_source),
-        csvEscape(t.payment_channel),
-        csvEscape(t.visibility),
-        csvEscape(t.status),
-        (t.amount_paise / 100).toFixed(2),
-        csvEscape(t.reference_number),
-      ].join(",")
-    );
+    for (const stmt of statements) {
+      allLines.push(
+        `Account: ${csvEscape(stmt.accountLabel)} (${csvEscape(stmt.bankName)}),Opening Balance (INR),${(stmt.openingBalancePaise / 100).toFixed(2)},Closing Balance (INR),${(stmt.closingBalancePaise / 100).toFixed(2)}`
+      );
+      allLines.push(
+        [
+          "Date & Time (IST)",
+          "Type",
+          "Category",
+          "Description",
+          "Merchant",
+          "Channel",
+          "Debit (INR)",
+          "Credit (INR)",
+          "Balance After Payment (INR)",
+          "Reference",
+        ].join(",")
+      );
+      for (const line of stmt.lines) {
+        allLines.push(
+          [
+            csvEscape(line.dateTimeIST),
+            csvEscape(line.type),
+            csvEscape(line.category),
+            csvEscape(line.description),
+            csvEscape(line.merchant),
+            csvEscape(line.channel),
+            formatSignedOrBlankInr(line.debitPaise),
+            formatSignedOrBlankInr(line.creditPaise),
+            (line.balanceAfterPaise / 100).toFixed(2),
+            csvEscape(line.reference),
+          ].join(",")
+        );
+      }
+      allLines.push("");
+    }
 
+    const totalCount = statements.reduce((s, st) => s + st.lines.length, 0);
     downloadFile(
-      [header, ...lines].join("\n"),
-      `duoledger-${mode}-${new Date().toISOString().slice(0, 10)}.csv`,
+      allLines.join("\n"),
+      `duoledger-accounts-statement-${new Date().toISOString().slice(0, 10)}.csv`,
       "text/csv;charset=utf-8;"
     );
-    setExportWarning(`Exported ${rows.length} ${mode} transaction(s) to CSV.`);
+    setExportWarning(
+      `Exported ${totalCount} transaction(s) across ${statements.length} account(s) to CSV.`
+    );
+  }
+
+  function handleExportExcel() {
+    if (
+      !confirmExport(
+        "Export per-account statement(s) to Excel (.xls)? Keep this file secure."
+      )
+    ) {
+      return;
+    }
+
+    const statements = getStatementsForExport();
+    const sectionsHtml = statements
+      .map((stmt) => {
+        const rowsHtml = stmt.lines
+          .map(
+            (l) => `<tr>
+              <td>${htmlEscape(l.dateTimeIST)}</td>
+              <td>${htmlEscape(l.type)}</td>
+              <td>${htmlEscape(l.category)}</td>
+              <td>${htmlEscape(l.description)}</td>
+              <td>${htmlEscape(l.merchant)}</td>
+              <td>${htmlEscape(l.channel)}</td>
+              <td style="text-align:right;color:#b91c1c;">${formatSignedOrBlankInr(l.debitPaise)}</td>
+              <td style="text-align:right;color:#047857;">${formatSignedOrBlankInr(l.creditPaise)}</td>
+              <td style="text-align:right;font-weight:bold;">${(l.balanceAfterPaise / 100).toFixed(2)}</td>
+              <td>${htmlEscape(l.reference)}</td>
+            </tr>`
+          )
+          .join("");
+
+        return `
+          <h3>${htmlEscape(stmt.accountLabel)} (${htmlEscape(stmt.bankName)})</h3>
+          <p>Opening Balance: ₹${(stmt.openingBalancePaise / 100).toFixed(2)} | Closing Balance: ₹${(stmt.closingBalancePaise / 100).toFixed(2)}</p>
+          <table border="1" cellspacing="0" cellpadding="4">
+            <thead>
+              <tr style="background:#f1f5f9;font-weight:bold;">
+                <th>Date &amp; Time (IST)</th>
+                <th>Type</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Merchant</th>
+                <th>Channel</th>
+                <th>Debit (INR)</th>
+                <th>Credit (INR)</th>
+                <th>Balance After Payment (INR)</th>
+                <th>Reference</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml || `<tr><td colspan="10">No transactions</td></tr>`}</tbody>
+          </table>
+          <br/>
+        `;
+      })
+      .join("");
+
+    const workbookHtml = `<!DOCTYPE html><html><head><meta charset="utf-8" /></head><body>${sectionsHtml}</body></html>`;
+    downloadFile(
+      workbookHtml,
+      `duoledger-accounts-${new Date().toISOString().slice(0, 10)}.xls`,
+      "application/vnd.ms-excel;charset=utf-8;"
+    );
+    setExportWarning(
+      `Exported ${statements.length} separate account sheet(s) to Excel (.xls).`
+    );
+  }
+
+  function handleExportPdf() {
+    if (
+      !confirmExport(
+        "Generate printable PDF statement(s) separated by account?"
+      )
+    ) {
+      return;
+    }
+
+    const statements = getStatementsForExport();
+    const sectionsHtml = statements
+      .map((stmt, idx) => {
+        const rowsHtml = stmt.lines
+          .map(
+            (l) => `<tr>
+              <td>${htmlEscape(l.dateTimeIST)}</td>
+              <td>${htmlEscape(l.description)}<br/><span style="color:#64748b;font-size:10px;">${htmlEscape(l.category)} · ${htmlEscape(l.type)} · ${htmlEscape(l.channel)}</span></td>
+              <td style="text-align:right;color:#b91c1c;">${l.debitPaise > 0 ? formatPaiseToINR(l.debitPaise) : "—"}</td>
+              <td style="text-align:right;color:#047857;">${l.creditPaise > 0 ? formatPaiseToINR(l.creditPaise) : "—"}</td>
+              <td style="text-align:right;font-weight:600;">${formatPaiseToINR(l.balanceAfterPaise)}</td>
+            </tr>`
+          )
+          .join("");
+
+        return `
+          <section style="${idx > 0 ? "page-break-before: always;" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+              <div>
+                <h2 style="margin:0;font-size:18px;">${htmlEscape(stmt.accountLabel)}</h2>
+                <p style="margin:2px 0 0;color:#475569;font-size:12px;">${htmlEscape(stmt.bankName)} · Generated ${htmlEscape(formatDateTimeIST(new Date().toISOString()))}</p>
+              </div>
+              <div style="text-align:right;font-size:12px;">
+                <div>Opening: <strong>${formatPaiseToINR(stmt.openingBalancePaise)}</strong></div>
+                <div>Closing: <strong>${formatPaiseToINR(stmt.closingBalancePaise)}</strong></div>
+              </div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <thead>
+                <tr style="background:#f8fafc;border-bottom:1px solid #cbd5e1;text-align:left;">
+                  <th style="padding:6px;">Date &amp; Time (IST)</th>
+                  <th style="padding:6px;">Details</th>
+                  <th style="padding:6px;text-align:right;">Debit</th>
+                  <th style="padding:6px;text-align:right;">Credit</th>
+                  <th style="padding:6px;text-align:right;">Balance After Payment</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml || `<tr><td colspan="5" style="padding:12px;text-align:center;color:#64748b;">No transactions recorded</td></tr>`}
+              </tbody>
+            </table>
+          </section>
+        `;
+      })
+      .join("");
+
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) {
+      setExportWarning("Please allow pop-ups to open the PDF print dialog.");
+      return;
+    }
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>DuoLedger Account Statements</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;color:#0f172a;} td{padding:6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}</style></head><body>${sectionsHtml}</body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+    setExportWarning(
+      `Prepared PDF statement for ${statements.length} account(s). Choose "Save as PDF" in the print dialog.`
+    );
   }
 
   function handleExportBackupJson() {
@@ -172,25 +382,58 @@ export function ReportsClient({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4" />
-            Privacy-Scoped Exports &amp; Backups
+            Account Statements, Exports &amp; Backups
           </CardTitle>
           <CardDescription>
-            Shared exports strictly exclude private records. Individual exports include only records you are authorized to view.
+            Export separate statements per account with proper IST date &amp; time and running balance after every payment. Shared exports strictly exclude private records.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={() => handleExportCsv("individual")}>
-            <Download className="h-4 w-4" />
-            Export Individual CSV
-          </Button>
-          <Button variant="outline" onClick={() => handleExportCsv("shared")}>
-            <Download className="h-4 w-4" />
-            Export Shared Ledger CSV
-          </Button>
-          <Button onClick={handleExportBackupJson}>
-            <Download className="h-4 w-4" />
-            Download JSON Backup
-          </Button>
+        <CardContent className="space-y-3">
+          {accounts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                Account to export:
+              </span>
+              <select
+                aria-label="Account to export"
+                value={exportAccountId}
+                onChange={(e) => setExportAccountId(e.target.value)}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs dark:border-slate-800 dark:bg-slate-950"
+              >
+                <option value="all">
+                  All My Accounts (Separated by Account)
+                </option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nickname || a.account_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2.5">
+            <Button variant="outline" onClick={() => handleExportCsv("accounts")}>
+              <Download className="h-4 w-4" />
+              Export CSV (Per Account)
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel}>
+              <FileSpreadsheet className="h-4 w-4" />
+              Export Excel (.xls)
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf}>
+              <FileText className="h-4 w-4" />
+              Export PDF Statement
+            </Button>
+            <Button variant="outline" onClick={() => handleExportCsv("shared")}>
+              <Download className="h-4 w-4" />
+              Shared Ledger CSV
+            </Button>
+            <Button onClick={handleExportBackupJson}>
+              <Download className="h-4 w-4" />
+              JSON Backup
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
