@@ -328,7 +328,7 @@ export function AppShell({
               </button>
 
               {accountMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-800 dark:bg-slate-900">
+                <div className="absolute right-0 mt-2 w-56 origin-top-right animate-spring-pop rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-800 dark:bg-slate-900">
                   <div className="border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
                     <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {userDisplayName}

@@ -101,12 +101,12 @@ export function UniversalSearch({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 p-4 pt-16 backdrop-blur-xs sm:pt-24"
+          className="fixed inset-0 z-50 flex animate-fade-in items-start justify-center bg-slate-950/50 p-4 pt-16 backdrop-blur-xs sm:pt-24"
           onClick={() => setOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950"
+            className="w-full max-w-lg origin-top animate-spring-pop overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950"
           >
             <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <Search className="h-4 w-4 shrink-0 text-slate-400" />

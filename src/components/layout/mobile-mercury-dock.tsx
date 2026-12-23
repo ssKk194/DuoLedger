@@ -105,11 +105,15 @@ export function MobileMercuryDock({
     initialized: false,
   });
 
-  const [pillStyle, setPillStyle] = useState<{
-    x: number;
-    w: number;
-    squash: number;
-  } | null>(null);
+  const pillRef = useRef<HTMLDivElement | null>(null);
+  const [pillReady, setPillReady] = useState(false);
+
+  const applyPillStyle = (x: number, w: number, squash: number) => {
+    const el = pillRef.current;
+    if (!el) return;
+    el.style.width = `${w}px`;
+    el.style.transform = `translate3d(${x}px, 0, 0) scaleY(${squash})`;
+  };
 
   // Determine which of the 7 dock tabs corresponds to the current route
   const activeTabId = (() => {
@@ -179,11 +183,10 @@ export function MobileMercuryDock({
         vw: 0,
         initialized: true,
       };
-      setPillStyle({
-        x: nextTarget.left,
-        w: nextTarget.width,
-        squash: 1,
-      });
+      setPillReady(true);
+      requestAnimationFrame(() =>
+        applyPillStyle(nextTarget.left, nextTarget.width, 1)
+      );
     }
   }, [activeTabId]);
 
@@ -191,8 +194,8 @@ export function MobileMercuryDock({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const stiffness = 420;
-    const damping = 30;
+    const stiffness = 480;
+    const damping = 26;
 
     const tick = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.032);
@@ -227,11 +230,7 @@ export function MobileMercuryDock({
         const speed = Math.abs(d.dragVel);
         const squash = clamp(1 - speed * 0.00018, 0.9, 1);
 
-        setPillStyle({
-          x: s.x,
-          w: s.w,
-          squash,
-        });
+        applyPillStyle(s.x, s.w, squash);
       } else if (s.initialized) {
         const ax = (t.left - s.x) * stiffness - s.vx * damping;
         s.vx += ax * dt;
@@ -255,13 +254,9 @@ export function MobileMercuryDock({
           s.vx = 0;
           s.w = t.width;
           s.vw = 0;
-          setPillStyle({ x: t.left, w: t.width, squash: 1 });
+          applyPillStyle(t.left, t.width, 1);
         } else {
-          setPillStyle({
-            x: s.x - stretch / 2,
-            w: s.w + stretch,
-            squash,
-          });
+          applyPillStyle(s.x - stretch / 2, s.w + stretch, squash);
         }
       }
 
@@ -369,7 +364,7 @@ export function MobileMercuryDock({
     >
       {/* Subheading Chooser Popover for More & Import/Export */}
       {openGroup && subItems.length > 0 && (
-        <div className="pointer-events-auto mx-auto mb-2 max-w-md rounded-2xl border border-white/15 bg-slate-950/92 p-2 shadow-2xl backdrop-blur-2xl">
+        <div className="pointer-events-auto mx-auto mb-2 max-w-md origin-bottom animate-spring-up rounded-2xl border border-white/15 bg-slate-950/95 p-2 shadow-2xl">
           <p className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#ffa98a]">
             {openGroupTitle} — Choose a section
           </p>
@@ -425,14 +420,11 @@ export function MobileMercuryDock({
           className="relative grid touch-pan-y select-none grid-cols-7 items-center"
         >
           {/* Velocity-Stretched Mercury Drop Glass Slab */}
-          {pillStyle && (
+          {pillReady && (
             <div
+              ref={pillRef}
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-0 rounded-full border border-[#ffa98a]/45 bg-linear-to-b from-[#ffa98a]/28 via-[#ffa98a]/14 to-white/8 shadow-[0_4px_18px_rgba(255,169,138,0.22),inset_0_1px_1px_rgba(255,220,205,0.55)] will-change-transform"
-              style={{
-                width: `${pillStyle.w}px`,
-                transform: `translate3d(${pillStyle.x}px, 0, 0) scaleY(${pillStyle.squash})`,
-              }}
             >
               <div className="mx-auto mt-0.5 h-[1.5px] w-1/2 rounded-full bg-[#ffa98a]/70 blur-[0.3px]" />
             </div>

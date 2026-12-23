@@ -50,7 +50,7 @@ export function FloatingAgent() {
       {/* Animated Friend Popup — only mounted when open so nothing blocks clicks */}
       {open && (
         <div
-          className="pointer-events-auto mb-3 w-[calc(100vw-2rem)] max-w-sm origin-bottom-right animate-tab-enter overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95"
+          className="pointer-events-auto mb-3 w-[calc(100vw-2rem)] max-w-sm origin-bottom-right animate-spring-pop overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_60px_rgba(15,23,42,0.24)] dark:border-slate-800 dark:bg-slate-950"
         >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-4 py-3 text-white dark:border-slate-800">
@@ -150,7 +150,7 @@ export function FloatingAgent() {
           onClick={() => setOpen((prev) => !prev)}
           aria-label="Open DuoLedger Friend Assistant"
           className={cn(
-            "pointer-events-auto group flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#ffa98a] text-slate-950 shadow-[0_10px_30px_rgba(15,23,42,0.28)] transition-all duration-300 hover:scale-105 active:scale-95 lg:bg-[#D9A870]",
+            "pointer-events-auto group flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#ffa98a] text-slate-950 shadow-[0_10px_30px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-90 lg:bg-[#D9A870]",
             open && "rotate-12 scale-95"
           )}
         >
