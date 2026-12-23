@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 import { getAuthenticatedContext } from "@/lib/workspace/get-context";
 import { TransactionsClient } from "@/components/transactions/transactions-client";
 
