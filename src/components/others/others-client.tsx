@@ -15,6 +15,7 @@ import {
   BellRing,
   ArrowRight,
   Trash2,
+  Lock,
 } from "lucide-react";
 import {
   createExternalLongTermPaymentAction,
@@ -28,6 +29,7 @@ import {
   formatDateIST,
   getTodayISTInput,
   getNowISTInput,
+  isWithinTwoDays,
 } from "@/lib/format";
 import { getDueDateAlert } from "@/lib/due-date-alerts";
 import { Button } from "@/components/ui/button";
@@ -1088,21 +1090,28 @@ export function OthersClient({
                             : "Record payment back or waiver"}
                         </Button>
                       )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={deletingId === item.id}
-                        onClick={() => handleDeleteExternalPayment(item)}
-                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
-                        title="Delete entry"
-                      >
-                        {deletingId === item.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                        Delete
-                      </Button>
+                      {isWithinTwoDays(item.created_at) ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={deletingId === item.id}
+                          onClick={() => handleDeleteExternalPayment(item)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                          title="Delete entry (within 48 hours)"
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          Delete
+                        </Button>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Locked (&gt;48h)
+                        </Badge>
+                      )}
                     </div>
                   )}
 

@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   Clock,
   Trash2,
+  Lock,
 } from "lucide-react";
 import {
   createSharedExpenseSchema,
@@ -30,6 +31,7 @@ import {
 import {
   formatPaiseToINR,
   formatDateTimeIST,
+  isWithinTwoDays,
   getNowISTInput,
 } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -1162,17 +1164,22 @@ export function SharedLedgerClient({
                       </span>
                       {tx.delete_requested_by ? (
                         <Badge variant="warning">Delete pending</Badge>
-                      ) : (
+                      ) : isWithinTwoDays(tx.created_at) ? (
                         <Button
                           size="sm"
                           variant="ghost"
                           disabled={reviewingId === tx.id}
                           onClick={() => handleRequestDelete(tx)}
                           className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
-                          title="Delete shared entry"
+                          title="Delete shared entry (within 48 hours)"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock className="h-3 w-3" />
+                          Locked
+                        </Badge>
                       )}
                     </div>
                   </div>

@@ -13,6 +13,7 @@ import {
 import {
   formatPaiseToINR,
   formatDateTimeIST,
+  isWithinTwoDays,
   getNowISTInput,
 } from "@/lib/format";
 import { rupeesToPaise } from "@/lib/ledger/math";
@@ -557,7 +558,9 @@ export function TransactionsClient({
                       tx.transaction_type === "settlement" ||
                       tx.transaction_type === "reimbursement";
                     const canDelete =
-                      tx.created_by === currentUserId && !isSharedType;
+                      tx.created_by === currentUserId &&
+                      !isSharedType &&
+                      isWithinTwoDays(tx.created_at);
                     return (
                       <tr key={tx.id}>
                         <td className="py-3 pr-3 whitespace-nowrap text-xs text-slate-500">
