@@ -269,7 +269,7 @@ describe("DuoLedger Deterministic Financial Math", () => {
     expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 
-  it("keeps exact per-account amounts constant and reports offsetting expenses separately", () => {
+  it("deducts offsetting expenses FIFO so account pills always sum to exact net balance", () => {
     const breakdown = computeDirectAccountBreakdown({
       transactions: [
         {
@@ -321,8 +321,9 @@ describe("DuoLedger Deterministic Financial Math", () => {
 
     expect(breakdown.accounts).toEqual([
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
-      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 15000 },
     ]);
-    expect(breakdown.unlinkedOffsetPaise).toBe(5000);
+    expect(breakdown.accounts.reduce((s, a) => s + a.amountPaise, 0)).toBe(25000);
+    expect(breakdown.unlinkedOffsetPaise).toBe(0);
   });
 });

@@ -163,28 +163,70 @@ export function computeDirectAccountBreakdown(params: {
 } {
   const { transactions, creditorId, debtorId, creditorAccounts } = params;
 
-  const grossByAcc = new Map<string, number>();
-  const settledByAcc = new Map<string, number>();
-  let unlinkedOffsetPaise = 0;
+  const chronological = [...transactions]
+    .filter((tx) => tx.status === "approved")
+    .sort((a, b) => {
+      const ta = a.occurred_at ? Date.parse(a.occurred_at) : 0;
+      const tb = b.occurred_at ? Date.parse(b.occurred_at) : 0;
+      if (ta !== tb) return ta - tb;
+      return a.id.localeCompare(b.id);
+    });
 
-  for (const tx of transactions) {
-    if (tx.status !== "approved") continue;
+  const debtQueue: Array<{ key: string; amount: number }> = [];
+  let creditCarry = 0;
 
+  function addDebt(key: string, amount: number) {
+    let rem = amount;
+    if (creditCarry > 0) {
+      const absorbed = Math.min(creditCarry, rem);
+      creditCarry -= absorbed;
+      rem -= absorbed;
+    }
+    if (rem > 0) {
+      debtQueue.push({ key, amount: rem });
+    }
+  }
+
+  function reduceDebt(amount: number, preferredKey?: string | null) {
+    let rem = amount;
+    if (preferredKey) {
+      for (const entry of debtQueue) {
+        if (rem <= 0) break;
+        if (entry.key === preferredKey && entry.amount > 0) {
+          const cut = Math.min(entry.amount, rem);
+          entry.amount -= cut;
+          rem -= cut;
+        }
+      }
+    }
+    for (const entry of debtQueue) {
+      if (rem <= 0) break;
+      if (entry.amount > 0) {
+        const cut = Math.min(entry.amount, rem);
+        entry.amount -= cut;
+        rem -= cut;
+      }
+    }
+    if (rem > 0) {
+      creditCarry += rem;
+    }
+  }
+
+  for (const tx of chronological) {
     if (tx.transaction_type === "shared_expense") {
       if (tx.actual_payer_id === creditorId) {
         const debtorShare =
           tx.splits.find((s) => s.user_id === debtorId)?.share_amount_paise ??
           0;
         if (debtorShare > 0) {
-          const key = tx.account_id ?? "__unlinked__";
-          grossByAcc.set(key, (grossByAcc.get(key) ?? 0) + debtorShare);
+          addDebt(tx.account_id ?? "__unlinked__", debtorShare);
         }
       } else if (tx.actual_payer_id === debtorId) {
         const creditorShare =
           tx.splits.find((s) => s.user_id === creditorId)
             ?.share_amount_paise ?? 0;
         if (creditorShare > 0) {
-          unlinkedOffsetPaise += creditorShare;
+          reduceDebt(creditorShare, null);
         }
       }
     } else if (
@@ -192,37 +234,34 @@ export function computeDirectAccountBreakdown(params: {
       tx.transaction_type === "reimbursement"
     ) {
       if (tx.actual_payer_id === debtorId) {
-        if (tx.destination_account_id) {
-          settledByAcc.set(
-            tx.destination_account_id,
-            (settledByAcc.get(tx.destination_account_id) ?? 0) +
-              tx.amount_paise
-          );
-        } else {
-          unlinkedOffsetPaise += tx.amount_paise;
-        }
+        reduceDebt(tx.amount_paise, tx.destination_account_id ?? null);
       } else if (tx.actual_payer_id === creditorId) {
-        // Creditor sent a settlement/reimbursement back to debtor
-        unlinkedOffsetPaise = Math.max(0, unlinkedOffsetPaise - tx.amount_paise);
+        addDebt(tx.account_id ?? "__unlinked__", tx.amount_paise);
       }
     }
+  }
+
+  const totalsByAccount = new Map<string, number>();
+  for (const entry of debtQueue) {
+    if (entry.amount <= 0) continue;
+    totalsByAccount.set(
+      entry.key,
+      (totalsByAccount.get(entry.key) ?? 0) + entry.amount
+    );
   }
 
   const labelMap = new Map(creditorAccounts.map((a) => [a.id, a.label]));
   const result: PartnerAccountOwedBreakdown[] = [];
 
-  for (const [key, gross] of grossByAcc.entries()) {
-    const settled = key === "__unlinked__" ? 0 : (settledByAcc.get(key) ?? 0);
-    const remaining = gross - settled;
-    if (remaining <= 0) continue;
-
+  for (const [key, amount] of totalsByAccount.entries()) {
+    if (amount <= 0) continue;
     result.push({
       accountId: key === "__unlinked__" ? null : key,
       label:
         key === "__unlinked__"
           ? "Other / Unlinked Account"
           : (labelMap.get(key) ?? "Account"),
-      amountPaise: remaining,
+      amountPaise: amount,
     });
   }
 
@@ -232,7 +271,7 @@ export function computeDirectAccountBreakdown(params: {
     return a.label.localeCompare(b.label);
   });
 
-  return { accounts: result, unlinkedOffsetPaise };
+  return { accounts: result, unlinkedOffsetPaise: 0 };
 }
 
 /**
