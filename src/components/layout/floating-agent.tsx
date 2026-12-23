@@ -46,14 +46,14 @@ export function FloatingAgent() {
   }
 
   return (
-    <div className="fixed right-4 bottom-24 z-40 lg:right-6 lg:bottom-6">
+    <div className="pointer-events-none fixed right-4 bottom-24 z-40 lg:right-6 lg:bottom-6">
       {/* Animated Friend Popup */}
       <div
         className={cn(
           "mb-3 w-[calc(100vw-2rem)] max-w-sm origin-bottom-right overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-out dark:border-slate-800 dark:bg-slate-950/95",
           open
-            ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
-            : "pointer-events-none translate-y-4 scale-90 opacity-0"
+            ? "pointer-events-auto visible translate-y-0 scale-100 opacity-100"
+            : "pointer-events-none invisible translate-y-4 scale-90 opacity-0"
         )}
         aria-hidden={!open}
       >
@@ -154,7 +154,7 @@ export function FloatingAgent() {
           onClick={() => setOpen((prev) => !prev)}
           aria-label="Open DuoLedger Friend Assistant"
           className={cn(
-            "group flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#ffa98a] text-slate-950 shadow-[0_10px_30px_rgba(15,23,42,0.28)] transition-all duration-300 hover:scale-105 active:scale-95 lg:bg-[#D9A870]",
+            "pointer-events-auto group flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#ffa98a] text-slate-950 shadow-[0_10px_30px_rgba(15,23,42,0.28)] transition-all duration-300 hover:scale-105 active:scale-95 lg:bg-[#D9A870]",
             open && "rotate-12 scale-95"
           )}
         >
