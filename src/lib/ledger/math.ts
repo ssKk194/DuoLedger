@@ -230,13 +230,11 @@ export function computePayBreakdownByPartnerAccount(params: {
   }
 
   const labelMap = new Map(partnerAccounts.map((a) => [a.id, a.label]));
-  const rawPositive: PartnerAccountOwedBreakdown[] = [];
-  let sumPositive = 0;
+  const result: PartnerAccountOwedBreakdown[] = [];
 
   for (const [key, amount] of buckets.entries()) {
     if (amount <= 0) continue;
-    sumPositive += amount;
-    rawPositive.push({
+    result.push({
       accountId: key === "__unlinked__" ? null : key,
       label:
         key === "__unlinked__"
@@ -246,37 +244,14 @@ export function computePayBreakdownByPartnerAccount(params: {
     });
   }
 
-  if (rawPositive.length === 0) {
-    return [];
-  }
+  // Deterministic, constant sort order (alphabetical by label, unlinked last)
+  result.sort((a, b) => {
+    if (a.accountId === null && b.accountId !== null) return 1;
+    if (a.accountId !== null && b.accountId === null) return -1;
+    return a.label.localeCompare(b.label);
+  });
 
-  // Pass 4: Reconcile any remaining difference (e.g. offsetting expenses you paid for partner)
-  // by reducing from __unlinked__ / oldest buckets first rather than distorting all amounts.
-  if (sumPositive > totalOwedPaise) {
-    let excess = sumPositive - totalOwedPaise;
-    const adjusted = rawPositive.map((item) => ({ ...item }));
-    // Prefer reducing unlinked first
-    for (const item of adjusted) {
-      if (excess <= 0) break;
-      if (item.accountId === null && item.amountPaise > 0) {
-        const cut = Math.min(item.amountPaise, excess);
-        item.amountPaise -= cut;
-        excess -= cut;
-      }
-    }
-    // Then reduce remaining excess from buckets
-    for (const item of adjusted) {
-      if (excess <= 0) break;
-      if (item.amountPaise > 0) {
-        const cut = Math.min(item.amountPaise, excess);
-        item.amountPaise -= cut;
-        excess -= cut;
-      }
-    }
-    return adjusted.filter((item) => item.amountPaise > 0);
-  }
-
-  return rawPositive;
+  return result;
 }
 
 /**

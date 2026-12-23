@@ -210,8 +210,8 @@ describe("DuoLedger Deterministic Financial Math", () => {
     });
 
     expect(breakdown).toEqual([
-      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
       { accountId: "acc-hdfc", label: "HDFC", amountPaise: 10000 },
+      { accountId: "acc-sbi", label: "SBI", amountPaise: 20000 },
     ]);
   });
 

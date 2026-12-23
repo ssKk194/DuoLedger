@@ -29,7 +29,7 @@ export default async function SharedLedgerPage() {
         .select("*")
         .in("transaction_type", ["shared_expense", "settlement", "reimbursement"])
         .order("occurred_at", { ascending: false })
-        .limit(100),
+        .limit(2000),
       supabase.from("transaction_splits").select("*"),
     ]);
 
