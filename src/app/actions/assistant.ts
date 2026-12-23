@@ -7,18 +7,25 @@ import {
   computeMonthlyIncomeExpenseSummary,
   computeNetSharedBalancePaise,
 } from "@/lib/ledger/math";
-import { answerLedgerQuestion } from "@/lib/ledger/assistant";
 import { getDueDateAlert } from "@/lib/due-date-alerts";
 
 export interface FriendReply {
-  greeting: string;
-  explanation: string;
-  highlights: Array<{
-    id: string;
-    label: string;
-    sub: string;
-    amount: string;
-  }>;
+  message: string;
+}
+
+function extractAmountPaise(question: string): number | null {
+  const match = question.match(/(\d+(?:\.\d{1,2})?)/);
+  if (!match) return null;
+  const num = Number.parseFloat(match[1]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Math.round(num * 100);
+}
+
+function joinNatural(parts: string[]): string {
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
 }
 
 export async function askFriendAssistantAction(
@@ -42,7 +49,7 @@ export async function askFriendAssistantAction(
   ] = await Promise.all([
     supabase
       .from("accounts")
-      .select("id, account_name, nickname, bank_name, current_balance_paise, status")
+      .select("id, account_name, nickname, current_balance_paise, status")
       .eq("owner_id", ctx.user.id)
       .eq("status", "active"),
     ctx.partner
@@ -65,7 +72,149 @@ export async function askFriendAssistantAction(
     balancePaise: a.current_balance_paise,
   }));
 
-  // 1. Balance / accounts question
+  const splitsByTx = new Map<string, NonNullable<typeof splits>>();
+  for (const s of splits ?? []) {
+    const arr = splitsByTx.get(s.transaction_id) ?? [];
+    arr.push(s);
+    splitsByTx.set(s.transaction_id, arr);
+  }
+
+  const targetPaise = extractAmountPaise(ql);
+
+  // 1. If the user asks about a specific amount (e.g. "67", "which this payment for 67", "why 214.83")
+  if (targetPaise !== null) {
+    const closeMatch = (a: number, b: number) => Math.abs(a - b) <= 100;
+
+    // A) Check if any single transaction (or split share) matches that amount
+    for (const tx of txs ?? []) {
+      const txSplits = splitsByTx.get(tx.id) ?? [];
+      const myShare =
+        txSplits.find((s) => s.user_id === ctx.user.id)?.share_amount_paise ??
+        0;
+      const partnerShare = ctx.partner
+        ? (txSplits.find((s) => s.user_id === ctx.partner!.id)
+            ?.share_amount_paise ?? 0)
+        : 0;
+
+      if (
+        tx.transaction_type === "shared_expense" &&
+        ctx.partner &&
+        tx.actual_payer_id === ctx.partner.id &&
+        (closeMatch(myShare, targetPaise) || closeMatch(tx.amount_paise, targetPaise))
+      ) {
+        return {
+          message: `That ${formatPaiseToINR(myShare)} is for "${tx.description}" on ${formatDateIST(tx.occurred_at)}. ${partnerName} paid the full ${formatPaiseToINR(tx.amount_paise)}, and your share of it is ${formatPaiseToINR(myShare)}.`,
+        };
+      }
+
+      if (
+        tx.transaction_type === "shared_expense" &&
+        ctx.partner &&
+        tx.actual_payer_id === ctx.user.id &&
+        (closeMatch(partnerShare, targetPaise) || closeMatch(tx.amount_paise, targetPaise))
+      ) {
+        const accName =
+          ownAccounts.find((a) => a.id === tx.account_id)?.label ??
+          "your account";
+        return {
+          message: `That ${formatPaiseToINR(partnerShare)} is for "${tx.description}" on ${formatDateIST(tx.occurred_at)}. You paid ${formatPaiseToINR(tx.amount_paise)} from ${accName}, so ${partnerName}'s share is ${formatPaiseToINR(partnerShare)}.`,
+        };
+      }
+
+      if (closeMatch(tx.amount_paise, targetPaise)) {
+        return {
+          message: `That ${formatPaiseToINR(tx.amount_paise)} was for "${tx.description}" on ${formatDateIST(tx.occurred_at)} (${tx.category}).`,
+        };
+      }
+    }
+
+    // B) Check if it matches total owed, total receivable, or net balance with partner
+    if (ctx.partner) {
+      const sharedTxs = (txs ?? [])
+        .filter(
+          (t) =>
+            t.status === "approved" &&
+            ["shared_expense", "settlement", "reimbursement"].includes(
+              t.transaction_type
+            )
+        )
+        .map((t) => ({ ...t, splits: splitsByTx.get(t.id) ?? [] }));
+
+      const youOweReasons: string[] = [];
+      let youOweTotal = 0;
+      const partnerOwesReasons: string[] = [];
+      let partnerOwesTotal = 0;
+
+      for (const tx of sharedTxs) {
+        if (tx.transaction_type === "shared_expense") {
+          if (tx.actual_payer_id === ctx.partner.id) {
+            const share =
+              tx.splits.find((s) => s.user_id === ctx.user.id)
+                ?.share_amount_paise ?? 0;
+            if (share > 0) {
+              youOweTotal += share;
+              youOweReasons.push(
+                `"${tx.description}" (${formatPaiseToINR(share)} on ${formatDateIST(tx.occurred_at)})`
+              );
+            }
+          } else if (tx.actual_payer_id === ctx.user.id) {
+            const share =
+              tx.splits.find((s) => s.user_id === ctx.partner!.id)
+                ?.share_amount_paise ?? 0;
+            if (share > 0) {
+              partnerOwesTotal += share;
+              partnerOwesReasons.push(
+                `"${tx.description}" (${formatPaiseToINR(share)})`
+              );
+            }
+          }
+        }
+      }
+
+      const net = computeNetSharedBalancePaise(
+        sharedTxs,
+        ctx.user.id,
+        ctx.partner.id
+      );
+
+      if (closeMatch(youOweTotal, targetPaise) && youOweReasons.length > 0) {
+        return {
+          message: `You owe ${partnerName} ${formatPaiseToINR(youOweTotal)} in total because of ${joinNatural(youOweReasons.slice(0, 4))}.`,
+        };
+      }
+
+      if (closeMatch(Math.abs(net), targetPaise)) {
+        if (net > 0) {
+          return {
+            message: `${partnerName} owes you ${formatPaiseToINR(net)} overall — that comes from ${formatPaiseToINR(partnerOwesTotal)} he owes you (for ${joinNatural(partnerOwesReasons.slice(0, 3))})${youOweTotal > 0 ? `, minus ${formatPaiseToINR(youOweTotal)} you owed him for ${joinNatural(youOweReasons.slice(0, 2))}` : ""}.`,
+          };
+        }
+        if (net < 0) {
+          return {
+            message: `You owe ${partnerName} ${formatPaiseToINR(Math.abs(net))} overall — mostly for ${joinNatural(youOweReasons.slice(0, 3))}.`,
+          };
+        }
+      }
+    }
+
+    return {
+      message: `I couldn't find an entry matching ${formatPaiseToINR(targetPaise)} in your recent records. Try asking with a word from the description or account name!`,
+    };
+  }
+
+  // 2. Account balance question (or specific account name like SBI / HDFC)
+  const matchedOwn = ownAccounts.find((a) =>
+    a.label
+      .toLowerCase()
+      .split(/\s+/)
+      .some((tok) => tok.length >= 3 && ql.includes(tok))
+  );
+  if (matchedOwn && !ql.includes("owe") && !ql.includes("receive")) {
+    return {
+      message: `Your ${matchedOwn.label} currently has ${formatPaiseToINR(matchedOwn.balancePaise)}.`,
+    };
+  }
+
   if (
     ql.includes("balance") ||
     ql.includes("how much money") ||
@@ -73,19 +222,20 @@ export async function askFriendAssistantAction(
     ql.includes("how much do i have")
   ) {
     const totalPaise = ownAccounts.reduce((s, a) => s + a.balancePaise, 0);
+    if (ownAccounts.length === 0) {
+      return {
+        message: `Hey ${myName}, you haven't added any active accounts yet.`,
+      };
+    }
+    const parts = ownAccounts.map(
+      (a) => `${formatPaiseToINR(a.balancePaise)} in ${a.label}`
+    );
     return {
-      greeting: `Hey ${myName}, here is your current balance:`,
-      explanation: `You have ${formatPaiseToINR(totalPaise)} across ${ownAccounts.length} active account(s).`,
-      highlights: ownAccounts.slice(0, 5).map((a) => ({
-        id: a.id,
-        label: a.label,
-        sub: "Active balance",
-        amount: formatPaiseToINR(a.balancePaise),
-      })),
+      message: `You have ${formatPaiseToINR(totalPaise)} in total right now — ${joinNatural(parts)}.`,
     };
   }
 
-  // 2. This month spending / income question
+  // 3. This month's spending / income
   if (
     ql.includes("spend") ||
     ql.includes("spent") ||
@@ -93,118 +243,119 @@ export async function askFriendAssistantAction(
     ql.includes("income") ||
     ql.includes("this month")
   ) {
-    const summary = computeMonthlyIncomeExpenseSummary(
-      txs ?? [],
-      ctx.user.id
-    );
-    const netText =
-      summary.monthNetPaise >= 0
-        ? `You're ahead by ${formatPaiseToINR(summary.monthNetPaise)} this month.`
-        : `You've spent ${formatPaiseToINR(Math.abs(summary.monthNetPaise))} more than your income this month.`;
-    return {
-      greeting: `Here's your quick snapshot for this month, ${myName}:`,
-      explanation: netText,
-      highlights: [
-        {
-          id: "in",
-          label: "Money In (Income)",
-          sub: "This month",
-          amount: formatPaiseToINR(summary.monthIncomePaise),
-        },
-        {
-          id: "out",
-          label: "Money Out (Expenses)",
-          sub: "This month",
-          amount: formatPaiseToINR(summary.monthExpensePaise),
-        },
-      ],
-    };
-  }
-
-  // 3. Long-term payments / due dates question
-  if (
-    ql.includes("due") ||
-    ql.includes("long term") ||
-    ql.includes("long-term") ||
-    ql.includes("instalment") ||
-    ql.includes("alert")
-  ) {
-    const activeLoans = (loans ?? []).filter(
-      (l) =>
-        l.approval_status === "approved" &&
-        (l.status === "active" || l.status === "partially_repaid")
-    );
-    const urgentOnes = activeLoans
-      .map((l) => ({
-        loan: l,
-        alert: getDueDateAlert({
-          dueDate: l.due_date,
-          status: l.status,
-          approvalStatus: l.approval_status,
-        }),
-      }))
-      .filter((x) => x.alert !== null);
-
-    return {
-      greeting: `Here's what's active on Long-Term Payments:`,
-      explanation:
-        activeLoans.length === 0
-          ? "No active long-term payments right now — you're all clear!"
-          : urgentOnes.length > 0
-            ? `You have ${activeLoans.length} active entry(s), and ${urgentOnes.length} need(s) attention soon.`
-            : `You have ${activeLoans.length} active entry(s), none due urgently.`,
-      highlights: activeLoans.slice(0, 5).map((l) => ({
-        id: l.id,
-        label: l.description,
-        sub: l.due_date
-          ? `Due ${formatDateIST(l.due_date)}`
-          : "No due date set",
-        amount: formatPaiseToINR(l.outstanding_paise),
-      })),
-    };
-  }
-
-  // 4. Shared ledger / "how do I owe 67" / "why 214.83" / account question
-  if (ctx.partner) {
-    const splitsByTx = new Map<string, NonNullable<typeof splits>>();
-    for (const s of splits ?? []) {
-      const arr = splitsByTx.get(s.transaction_id) ?? [];
-      arr.push(s);
-      splitsByTx.set(s.transaction_id, arr);
+    const s = computeMonthlyIncomeExpenseSummary(txs ?? [], ctx.user.id);
+    if (s.monthNetPaise >= 0) {
+      return {
+        message: `This month you've received ${formatPaiseToINR(s.monthIncomePaise)} and spent ${formatPaiseToINR(s.monthExpensePaise)}, so you're ahead by ${formatPaiseToINR(s.monthNetPaise)}.`,
+      };
     }
+    return {
+      message: `This month you've spent ${formatPaiseToINR(s.monthExpensePaise)} against ${formatPaiseToINR(s.monthIncomePaise)} of income — ${formatPaiseToINR(Math.abs(s.monthNetPaise))} more out than in.`,
+    };
+  }
 
-    const sharedTxs = (txs ?? [])
-      .filter((t) =>
-        ["shared_expense", "settlement", "reimbursement"].includes(
-          t.transaction_type
-        )
-      )
-      .map((t) => ({
-        ...t,
-        splits: splitsByTx.get(t.id) ?? [],
-      }));
-
-    const ans = answerLedgerQuestion({
-      question: q,
-      currentUserId: ctx.user.id,
-      currentUserName: myName,
-      partnerId: ctx.partner.id,
-      partnerName,
-      transactions: sharedTxs,
-      ownAccounts: ownAccounts.map((a) => ({ id: a.id, label: a.label })),
-      partnerAccounts: partnerAccounts ?? [],
+  // 4. Pending approvals or due dates
+  if (ql.includes("pending") || ql.includes("approve") || ql.includes("due")) {
+    const pendingTxs = (txs ?? []).filter(
+      (t) => t.status === "pending_review" || Boolean(t.delete_requested_by)
+    );
+    const activeDue = (loans ?? []).filter((l) => {
+      const alert = getDueDateAlert({
+        dueDate: l.due_date,
+        status: l.status,
+        approvalStatus: l.approval_status,
+      });
+      return alert !== null;
     });
 
-    if (ans.items.length > 0 || /\d|owe|pay|receive|pending|sbi|hdfc|why|how/.test(ql)) {
+    if (pendingTxs.length === 0 && activeDue.length === 0) {
       return {
-        greeting: ans.headline,
-        explanation: ans.summary,
-        highlights: ans.items.slice(0, 5).map((i) => ({
-          id: i.id,
-          label: i.title,
-          sub: `${i.date} · ${i.detail}`,
-          amount: `${i.sign}${formatPaiseToINR(i.amountPaise)}`,
-        })),
+        message: `All clear, ${myName}! Nothing is waiting for approval and no due dates are coming up soon.`,
+      };
+    }
+
+    const bits: string[] = [];
+    if (pendingTxs.length > 0) {
+      bits.push(
+        `${pendingTxs.length} shared item(s) waiting for review (${joinNatural(pendingTxs.slice(0, 2).map((p) => `"${p.description}"`))})`
+      );
+    }
+    if (activeDue.length > 0) {
+      bits.push(
+        `${activeDue.length} long-term payment due reminder(s) (${joinNatural(activeDue.slice(0, 2).map((d) => `"${d.description}"`))})`
+      );
+    }
+    return {
+      message: `You have ${joinNatural(bits)}.`,
+    };
+  }
+
+  // 5. Shared balance / "how much do I owe" / "what does he owe me"
+  if (ctx.partner) {
+    const sharedTxs = (txs ?? [])
+      .filter(
+        (t) =>
+          t.status === "approved" &&
+          ["shared_expense", "settlement", "reimbursement"].includes(
+            t.transaction_type
+          )
+      )
+      .map((t) => ({ ...t, splits: splitsByTx.get(t.id) ?? [] }));
+
+    // Check if user asked about a specific account name in shared context (e.g. "SBI" or "HDFC")
+    const allAccs = [
+      ...ownAccounts.map((a) => ({ id: a.id, label: a.label, isMine: true })),
+      ...(partnerAccounts ?? []).map((a) => ({
+        id: a.id,
+        label: a.label,
+        isMine: false,
+      })),
+    ];
+    const matchedSharedAcc = allAccs.find((a) =>
+      a.label
+        .toLowerCase()
+        .split(/\s+/)
+        .some((tok) => tok.length >= 3 && ql.includes(tok))
+    );
+
+    if (matchedSharedAcc) {
+      const reasons: string[] = [];
+      let total = 0;
+      for (const tx of sharedTxs) {
+        if (
+          tx.transaction_type === "shared_expense" &&
+          tx.account_id === matchedSharedAcc.id
+        ) {
+          const share =
+            tx.actual_payer_id === ctx.user.id
+              ? (tx.splits.find((s) => s.user_id === ctx.partner!.id)
+                  ?.share_amount_paise ?? 0)
+              : (tx.splits.find((s) => s.user_id === ctx.user.id)
+                  ?.share_amount_paise ?? 0);
+          if (share > 0) {
+            total += share;
+            reasons.push(
+              `"${tx.description}" (${formatPaiseToINR(share)} on ${formatDateIST(tx.occurred_at)})`
+            );
+          }
+        } else if (
+          (tx.transaction_type === "settlement" ||
+            tx.transaction_type === "reimbursement") &&
+          tx.destination_account_id === matchedSharedAcc.id
+        ) {
+          total -= tx.amount_paise;
+        }
+      }
+      const remaining = Math.max(0, total);
+      if (remaining === 0) {
+        return {
+          message: `Nothing is currently owed on ${matchedSharedAcc.label}.`,
+        };
+      }
+      return {
+        message: matchedSharedAcc.isMine
+          ? `${partnerName} owes you ${formatPaiseToINR(remaining)} in your ${matchedSharedAcc.label} account for ${joinNatural(reasons.slice(0, 3))}.`
+          : `You owe ${partnerName} ${formatPaiseToINR(remaining)} in his ${matchedSharedAcc.label} account for ${joinNatural(reasons.slice(0, 3))}.`,
       };
     }
 
@@ -213,22 +364,67 @@ export async function askFriendAssistantAction(
       ctx.user.id,
       ctx.partner.id
     );
-    return {
-      greeting: `Hey ${myName}! Ask me anything about your money.`,
-      explanation:
-        net === 0
-          ? `You and ${partnerName} are completely settled right now.`
-          : net > 0
-            ? `${partnerName} owes you ${formatPaiseToINR(net)} net. Ask me "why ${ (net / 100).toFixed(2) }" or any account name to see just the relevant details!`
-            : `You owe ${partnerName} ${formatPaiseToINR(Math.abs(net))} net. Ask me "how do I pay ${(Math.abs(net) / 100).toFixed(2)}" and I'll break it down simply.`,
-      highlights: [],
-    };
+
+    if (ql.includes("owe") || ql.includes("pay") || ql.includes("receive")) {
+      const iOweReasons: string[] = [];
+      let iOwe = 0;
+      const heOwesReasons: string[] = [];
+      let heOwes = 0;
+
+      for (const tx of sharedTxs) {
+        if (tx.transaction_type === "shared_expense") {
+          if (tx.actual_payer_id === ctx.partner.id) {
+            const share =
+              tx.splits.find((s) => s.user_id === ctx.user.id)
+                ?.share_amount_paise ?? 0;
+            if (share > 0) {
+              iOwe += share;
+              iOweReasons.push(
+                `"${tx.description}" (${formatPaiseToINR(share)})`
+              );
+            }
+          } else if (tx.actual_payer_id === ctx.user.id) {
+            const share =
+              tx.splits.find((s) => s.user_id === ctx.partner!.id)
+                ?.share_amount_paise ?? 0;
+            if (share > 0) {
+              heOwes += share;
+              heOwesReasons.push(
+                `"${tx.description}" (${formatPaiseToINR(share)})`
+              );
+            }
+          }
+        }
+      }
+
+      if (ql.includes("i owe") || ql.includes("do i owe") || ql.includes("i have to pay")) {
+        if (iOwe <= 0) {
+          return {
+            message: `You don't owe ${partnerName} anything right now!`,
+          };
+        }
+        return {
+          message: `You owe ${partnerName} ${formatPaiseToINR(iOwe)} for ${joinNatural(iOweReasons.slice(0, 4))}.`,
+        };
+      }
+
+      if (net === 0) {
+        return {
+          message: `You and ${partnerName} are completely even (₹0.00).`,
+        };
+      }
+      if (net > 0) {
+        return {
+          message: `${partnerName} owes you ${formatPaiseToINR(net)} net — ${formatPaiseToINR(heOwes)} from ${joinNatural(heOwesReasons.slice(0, 3))}${iOwe > 0 ? `, minus ${formatPaiseToINR(iOwe)} you owed him for ${joinNatural(iOweReasons.slice(0, 2))}` : ""}.`,
+        };
+      }
+      return {
+        message: `You owe ${partnerName} ${formatPaiseToINR(Math.abs(net))} net, mostly from ${joinNatural(iOweReasons.slice(0, 3))}.`,
+      };
+    }
   }
 
   return {
-    greeting: `Hey ${myName}!`,
-    explanation:
-      "Ask me about your account balances, this month's spending, due dates, or why you owe a specific amount.",
-    highlights: [],
+    message: `Hey ${myName}! Ask me something specific like "Which payment is ₹67 for?", "How much do I have in SBI?", "My account balances", or "Any pending items?" and I'll tell you directly in plain words.`,
   };
 }

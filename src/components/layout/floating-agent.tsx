@@ -112,35 +112,8 @@ export function FloatingAgent() {
                     {turn.question}
                   </span>
                 </div>
-                <div className="space-y-1.5 rounded-2xl rounded-bl-xs border border-slate-200/80 bg-slate-50/90 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">
-                    {turn.reply.greeting}
-                  </p>
-                  <p className="text-slate-600 dark:text-slate-300">
-                    {turn.reply.explanation}
-                  </p>
-                  {turn.reply.highlights.length > 0 && (
-                    <ul className="space-y-1 pt-1">
-                      {turn.reply.highlights.map((h) => (
-                        <li
-                          key={h.id}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 dark:bg-slate-950"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-900 dark:text-slate-100">
-                              {h.label}
-                            </p>
-                            <p className="truncate text-[10.5px] text-slate-500">
-                              {h.sub}
-                            </p>
-                          </div>
-                          <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                            {h.amount}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                <div className="rounded-2xl rounded-bl-xs border border-slate-200/80 bg-slate-50/90 p-3 text-xs leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200">
+                  {turn.reply.message}
                 </div>
               </div>
             ))
