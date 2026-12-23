@@ -48,6 +48,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { Database, UpiEntry } from "@/types/database";
 import { UpiPaymentHelper } from "@/components/shared/upi-payment-helper";
+import { LedgerAssistant } from "@/components/shared/ledger-assistant";
 import { triggerLiveSync } from "@/components/layout/realtime-sync";
 import type { z } from "zod";
 
@@ -101,6 +102,10 @@ export function SharedLedgerClient({
   const [awaitingPayConfirm, setAwaitingPayConfirm] = useState(false);
   const [changingPayAccount, setChangingPayAccount] = useState(false);
   const [confirmingPay, setConfirmingPay] = useState(false);
+  const [assistantQuestion, setAssistantQuestion] = useState<{
+    text: string;
+    key: number;
+  } | null>(null);
   const [approvalAccountByTx, setApprovalAccountByTx] = useState<
     Record<string, string>
   >({});
@@ -324,9 +329,23 @@ export function SharedLedgerClient({
             <div className="space-y-3 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
               {toReceiveByMyAccount.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                    {partnerName} owes you (by your account)
-                  </p>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                      {partnerName} owes you (by your account)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAssistantQuestion({
+                          text: `Why does ${partnerName} owe me?`,
+                          key: Date.now(),
+                        })
+                      }
+                      className="text-[11px] font-medium text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-400"
+                    >
+                      Why?
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {toReceiveByMyAccount.map((item) => (
                       <span
@@ -348,10 +367,24 @@ export function SharedLedgerClient({
 
               {toPayByPartnerAccount.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-xs font-semibold text-amber-900 dark:text-amber-300">
-                    You owe {partnerName} (by {partnerName}&apos;s account — tap
-                    to pay)
-                  </p>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-amber-900 dark:text-amber-300">
+                      You owe {partnerName} (by {partnerName}&apos;s account — tap
+                      to pay)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAssistantQuestion({
+                          text: "How much do I owe?",
+                          key: Date.now(),
+                        })
+                      }
+                      className="text-[11px] font-medium text-amber-800 underline hover:text-amber-950 dark:text-amber-400"
+                    >
+                      Why?
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {toPayByPartnerAccount.map((item) => (
                       <button
@@ -553,6 +586,21 @@ export function SharedLedgerClient({
           )}
         </CardContent>
       </Card>
+
+      {/* Ask Ledger Assistant (Explain why you owe or receive any amount) */}
+      <LedgerAssistant
+        currentUserId={currentUserId}
+        currentUserName={currentUserName}
+        partnerId={partnerId}
+        partnerName={partnerName}
+        transactions={sharedTransactions}
+        ownAccounts={accounts.map((a) => ({
+          id: a.id,
+          label: a.nickname || a.account_name,
+        }))}
+        partnerAccounts={partnerAccounts}
+        externalQuestion={assistantQuestion}
+      />
 
       {/* Pending Approvals Queue */}
       {pendingForReview.length > 0 && (
@@ -1141,6 +1189,21 @@ export function SharedLedgerClient({
           )}
         </CardContent>
       </Card>
+
+      {/* Ask Ledger Assistant (Explain why you owe or receive any amount) */}
+      <LedgerAssistant
+        currentUserId={currentUserId}
+        currentUserName={currentUserName}
+        partnerId={partnerId}
+        partnerName={partnerName}
+        transactions={sharedTransactions}
+        ownAccounts={accounts.map((a) => ({
+          id: a.id,
+          label: a.nickname || a.account_name,
+        }))}
+        partnerAccounts={partnerAccounts}
+        externalQuestion={assistantQuestion}
+      />
     </div>
   );
 }
