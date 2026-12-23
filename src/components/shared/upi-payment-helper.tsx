@@ -13,12 +13,14 @@ export function UpiPaymentHelper({
   amountPaise,
   note,
   preferredAccountId,
+  onUpiLaunch,
 }: {
   recipientName: string;
   upiList: UpiEntry[];
   amountPaise: number;
   note: string;
   preferredAccountId?: string | null;
+  onUpiLaunch?: () => void;
 }) {
   const defaultEntry =
     (preferredAccountId
@@ -119,7 +121,7 @@ export function UpiPaymentHelper({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5" onClick={() => onUpiLaunch?.()}>
         <a href={upiUri}>
           <Button type="button" size="sm">
             <ExternalLink className="h-3.5 w-3.5" />

@@ -94,10 +94,16 @@ export function SharedLedgerClient({
     amountPaise: number;
     label: string;
   } | null>(null);
+  const activeAccounts = accounts.filter((a) => a.status === "active");
+  const [plannedFromAccountId, setPlannedFromAccountId] = useState<string>(
+    activeAccounts[0]?.id ?? ""
+  );
+  const [awaitingPayConfirm, setAwaitingPayConfirm] = useState(false);
+  const [changingPayAccount, setChangingPayAccount] = useState(false);
+  const [confirmingPay, setConfirmingPay] = useState(false);
   const [approvalAccountByTx, setApprovalAccountByTx] = useState<
     Record<string, string>
   >({});
-  const activeAccounts = accounts.filter((a) => a.status === "active");
 
   const nowLocal = getNowISTInput();
 
@@ -394,19 +400,156 @@ export function SharedLedgerClient({
           )}
 
           {netBalancePaise < 0 && partnerUpis.length > 0 && (
-            <UpiPaymentHelper
-              recipientName={partnerName}
-              upiList={partnerUpis}
-              amountPaise={
-                selectedPayAccount?.amountPaise ?? Math.abs(netBalancePaise)
-              }
-              note={
-                selectedPayAccount
-                  ? `DuoLedger Settlement (${selectedPayAccount.label})`
-                  : "DuoLedger Settlement"
-              }
-              preferredAccountId={selectedPayAccount?.accountId ?? null}
-            />
+            <div className="space-y-3">
+              {activeAccounts.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Paying from your account:
+                  </span>
+                  <select
+                    aria-label="Select which of your accounts you will pay from"
+                    value={plannedFromAccountId}
+                    onChange={(e) => {
+                      setPlannedFromAccountId(e.target.value);
+                      settlementForm.setValue("accountId", e.target.value);
+                    }}
+                    className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    {activeAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.nickname || a.account_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <UpiPaymentHelper
+                recipientName={partnerName}
+                upiList={partnerUpis}
+                amountPaise={
+                  selectedPayAccount?.amountPaise ?? Math.abs(netBalancePaise)
+                }
+                note={
+                  selectedPayAccount
+                    ? `DuoLedger Settlement (${selectedPayAccount.label})`
+                    : "DuoLedger Settlement"
+                }
+                preferredAccountId={selectedPayAccount?.accountId ?? null}
+                onUpiLaunch={() => {
+                  setAwaitingPayConfirm(true);
+                  setChangingPayAccount(false);
+                }}
+              />
+
+              {awaitingPayConfirm && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                  {(() => {
+                    const chosenAcc = activeAccounts.find(
+                      (a) => a.id === plannedFromAccountId
+                    );
+                    const chosenLabel = chosenAcc
+                      ? chosenAcc.nickname || chosenAcc.account_name
+                      : "Selected account";
+                    const payAmtPaise =
+                      selectedPayAccount?.amountPaise ??
+                      Math.abs(netBalancePaise);
+                    const destAccId =
+                      selectedPayAccount?.accountId ??
+                      partnerAccounts[0]?.id ??
+                      "";
+
+                    return (
+                      <div className="space-y-2.5">
+                        <p className="font-semibold text-emerald-900 dark:text-emerald-200">
+                          Confirm payment of {formatPaiseToINR(payAmtPaise)}{" "}
+                          from <strong>{chosenLabel}</strong>?
+                        </p>
+
+                        {changingPayAccount && activeAccounts.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">
+                              Actual account used:
+                            </span>
+                            <select
+                              value={plannedFromAccountId}
+                              onChange={(e) => {
+                                setPlannedFromAccountId(e.target.value);
+                                settlementForm.setValue(
+                                  "accountId",
+                                  e.target.value
+                                );
+                              }}
+                              className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              {activeAccounts.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.nickname || a.account_name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={confirmingPay}
+                            onClick={async () => {
+                              setConfirmingPay(true);
+                              await onCreateSettlement({
+                                payerId: currentUserId,
+                                accountId: plannedFromAccountId,
+                                destinationAccountId: destAccId,
+                                paymentChannel: "upi",
+                                amountInr: (payAmtPaise / 100).toFixed(2),
+                                description: selectedPayAccount
+                                  ? `Settlement to ${selectedPayAccount.label}`
+                                  : "Shared ledger settlement",
+                                referenceNumber: "",
+                              });
+                              setConfirmingPay(false);
+                              setAwaitingPayConfirm(false);
+                              setChangingPayAccount(false);
+                              setSelectedPayAccount(null);
+                            }}
+                          >
+                            {confirmingPay && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            {changingPayAccount
+                              ? "Confirm with Changed Account"
+                              : "Yes, That Was Right"}
+                          </Button>
+                          {!changingPayAccount && activeAccounts.length > 1 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setChangingPayAccount(true)}
+                            >
+                              I Changed Account
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setAwaitingPayConfirm(false);
+                              setChangingPayAccount(false);
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>
