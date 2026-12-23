@@ -47,16 +47,11 @@ export function FloatingAgent() {
 
   return (
     <div className="pointer-events-none fixed right-4 bottom-24 z-40 lg:right-6 lg:bottom-6">
-      {/* Animated Friend Popup */}
-      <div
-        className={cn(
-          "mb-3 w-[calc(100vw-2rem)] max-w-sm origin-bottom-right overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-out dark:border-slate-800 dark:bg-slate-950/95",
-          open
-            ? "pointer-events-auto visible translate-y-0 scale-100 opacity-100"
-            : "pointer-events-none invisible translate-y-4 scale-90 opacity-0"
-        )}
-        aria-hidden={!open}
-      >
+      {/* Animated Friend Popup — only mounted when open so nothing blocks clicks */}
+      {open && (
+        <div
+          className="pointer-events-auto mb-3 w-[calc(100vw-2rem)] max-w-sm origin-bottom-right animate-tab-enter overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95"
+        >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-4 py-3 text-white dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -145,7 +140,8 @@ export function FloatingAgent() {
             <Send className="h-3.5 w-3.5" />
           </Button>
         </form>
-      </div>
+        </div>
+      )}
 
       {/* Dedicated Floating Agent Icon */}
       <div className="flex justify-end">
