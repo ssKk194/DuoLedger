@@ -86,9 +86,9 @@ export const createSharedExpenseSchema = z.object({
     .trim()
     .regex(/^\d+(\.\d{1,2})?$/, "Enter a positive INR amount"),
   occurredAt: z.string().min(1, "Date & time is required"),
-  category: z.string().trim().min(1).max(60),
+  category: z.string().trim().min(1, "Category is required").max(60),
   merchantOrSource: z.string().trim().max(100).default(""),
-  description: z.string().trim().min(2, "Description is required").max(240),
+  description: z.string().trim().min(2, "Description must be at least 2 characters").max(240),
   note: z.string().trim().max(500).default(""),
   splitMode: z.enum(["equal", "exact", "percentage", "full_other", "full_self"]),
   payerExactInr: z.string().trim().optional().or(z.literal("")),

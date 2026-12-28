@@ -89,6 +89,10 @@ export function SharedLedgerClient({
     type: "success" | "destructive";
     text: string;
   } | null>(null);
+  const [expenseFeedback, setExpenseFeedback] = useState<{
+    type: "success" | "destructive";
+    text: string;
+  } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [selectedPayAccount, setSelectedPayAccount] = useState<{
     accountId: string | null;
@@ -196,22 +200,50 @@ export function SharedLedgerClient({
 
   async function onCreateSharedExpense(values: SharedExpenseInput) {
     setMsg(null);
-    const res = await createSharedExpenseAction(values);
-    if (res.ok) {
-      triggerLiveSync();
-      setMsg({ type: "success", text: res.message ?? "Shared expense saved." });
-      expenseForm.reset({
-        ...expenseForm.getValues(),
-        amountInr: "",
-        occurredAt: getNowISTInput(),
-        merchantOrSource: "",
-        description: "",
-        note: "",
-        payerExactInr: "",
-      });
-    } else {
-      setMsg({ type: "destructive", text: res.error });
+    setExpenseFeedback(null);
+    try {
+      const cleanedValues: SharedExpenseInput = {
+        ...values,
+        amountInr: values.amountInr.replace(/[₹,\s]/g, ""),
+        payerExactInr: values.payerExactInr
+          ? values.payerExactInr.replace(/[₹,\s]/g, "")
+          : values.payerExactInr,
+      };
+      const res = await createSharedExpenseAction(cleanedValues);
+      if (res.ok) {
+        triggerLiveSync();
+        const text = res.message ?? "Shared expense saved.";
+        setMsg({ type: "success", text });
+        setExpenseFeedback({ type: "success", text });
+        expenseForm.reset({
+          ...expenseForm.getValues(),
+          amountInr: "",
+          occurredAt: getNowISTInput(),
+          merchantOrSource: "",
+          description: "",
+          note: "",
+          payerExactInr: "",
+        });
+      } else {
+        setMsg({ type: "destructive", text: res.error });
+        setExpenseFeedback({ type: "destructive", text: res.error });
+      }
+    } catch (err) {
+      const text =
+        err instanceof Error ? err.message : "Failed to record shared expense.";
+      setMsg({ type: "destructive", text });
+      setExpenseFeedback({ type: "destructive", text });
     }
+  }
+
+  function onInvalidSharedExpense(
+    errors: Partial<Record<keyof SharedExpenseInput, { message?: string }>>
+  ) {
+    const firstMsg =
+      Object.values(errors).find((e) => e?.message)?.message ??
+      "Please check all required shared expense fields.";
+    setExpenseFeedback({ type: "destructive", text: firstMsg });
+    setMsg({ type: "destructive", text: firstMsg });
   }
 
   async function onCreateSettlement(values: SettlementInput) {
@@ -773,7 +805,11 @@ export function SharedLedgerClient({
           </CardHeader>
           <CardContent>
             <form
-              onSubmit={expenseForm.handleSubmit(onCreateSharedExpense)}
+              noValidate
+              onSubmit={expenseForm.handleSubmit(
+                onCreateSharedExpense,
+                onInvalidSharedExpense
+              )}
               className="space-y-4"
             >
               <div className="space-y-1.5">
@@ -786,10 +822,15 @@ export function SharedLedgerClient({
                   <option value={currentUserId}>
                     You ({currentUserName}) paid
                   </option>
-                  <option value={partnerId}>
-                    {partnerName} paid
-                  </option>
+                  {partnerId && (
+                    <option value={partnerId}>{partnerName} paid</option>
+                  )}
                 </select>
+                {expenseForm.formState.errors.actualPayerId && (
+                  <p className="text-xs text-rose-600">
+                    {expenseForm.formState.errors.actualPayerId.message}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -797,9 +838,15 @@ export function SharedLedgerClient({
                   <Label htmlFor="sharedAmount">Total Amount (₹)</Label>
                   <Input
                     id="sharedAmount"
+                    inputMode="decimal"
                     placeholder="400.00"
                     {...expenseForm.register("amountInr")}
                   />
+                  {expenseForm.formState.errors.amountInr && (
+                    <p className="text-xs text-rose-600">
+                      {expenseForm.formState.errors.amountInr.message}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -915,6 +962,11 @@ export function SharedLedgerClient({
                     id="sharedCategory"
                     {...expenseForm.register("category")}
                   />
+                  {expenseForm.formState.errors.category && (
+                    <p className="text-xs text-rose-600">
+                      {expenseForm.formState.errors.category.message}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -922,7 +974,9 @@ export function SharedLedgerClient({
                     <button
                       type="button"
                       onClick={() =>
-                        expenseForm.setValue("occurredAt", getNowISTInput())
+                        expenseForm.setValue("occurredAt", getNowISTInput(), {
+                          shouldValidate: true,
+                        })
                       }
                       className="text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     >
@@ -932,9 +986,13 @@ export function SharedLedgerClient({
                   <Input
                     id="sharedDate"
                     type="datetime-local"
-                    max={getNowISTInput()}
                     {...expenseForm.register("occurredAt")}
                   />
+                  {expenseForm.formState.errors.occurredAt && (
+                    <p className="text-xs text-rose-600">
+                      {expenseForm.formState.errors.occurredAt.message}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -945,7 +1003,18 @@ export function SharedLedgerClient({
                   placeholder="Dinner, groceries, electricity bill..."
                   {...expenseForm.register("description")}
                 />
+                {expenseForm.formState.errors.description && (
+                  <p className="text-xs text-rose-600">
+                    {expenseForm.formState.errors.description.message}
+                  </p>
+                )}
               </div>
+
+              {expenseFeedback && (
+                <Alert variant={expenseFeedback.type}>
+                  {expenseFeedback.text}
+                </Alert>
+              )}
 
               <Button
                 type="submit"
