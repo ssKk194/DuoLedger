@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildAccountStatements } from "@/lib/ledger/statement-export";
+import {
+  buildAccountStatements,
+  buildMySpendReport,
+  categorizeSpendItem,
+} from "@/lib/ledger/statement-export";
 import type { Database } from "@/types/database";
 
 type AccountRow = Database["public"]["Tables"]["accounts"]["Row"];
@@ -111,5 +115,78 @@ describe("buildAccountStatements", () => {
 
     expect(statements[1].accountLabel).toBe("HDFC savings");
     expect(statements[1].lines[0].balanceAfterPaise).toBe(40000);
+  });
+});
+
+describe("categorizeSpendItem & buildMySpendReport", () => {
+  it("auto-categorizes ChatGPT to Subscription and common merchants cleanly", () => {
+    expect(
+      categorizeSpendItem({
+        description: "ChatGPT Plus",
+        merchant_or_source: "OpenAI",
+        category: "General",
+      })
+    ).toBe("Subscription");
+
+    expect(
+      categorizeSpendItem({
+        description: "Dinner order",
+        merchant_or_source: "Swiggy",
+        category: "General",
+      })
+    ).toBe("Food & Dining");
+  });
+
+  it("includes only personal expenses and my split of shared expenses", () => {
+    const txs = [
+      makeTx({
+        id: "tx-p1",
+        transaction_type: "expense",
+        amount_paise: 195000, // ₹1950 personal
+        description: "ChatGPT Plus",
+        category: "General",
+      }),
+      makeTx({
+        id: "tx-s1",
+        transaction_type: "shared_expense",
+        amount_paise: 50000, // ₹500 total shared, my part ₹250
+        description: "Swiggy Dinner",
+        category: "Food",
+      }),
+      makeTx({
+        id: "tx-settle",
+        transaction_type: "settlement",
+        amount_paise: 25000, // excluded from spend
+        description: "Settlement",
+      }),
+      makeTx({
+        id: "tx-other",
+        created_by: "00000000-0000-0000-0000-000000000002",
+        transaction_type: "expense",
+        amount_paise: 99900, // partner's personal expense -> excluded
+        description: "Partner expense",
+      }),
+    ];
+
+    const report = buildMySpendReport({
+      transactions: txs,
+      mySplits: [
+        {
+          transaction_id: "tx-s1",
+          user_id: USER_1,
+          share_amount_paise: 25000,
+        },
+      ],
+      currentUserId: USER_1,
+    });
+
+    expect(report.personalSpendPaise).toBe(195000);
+    expect(report.mySharedSharePaise).toBe(25000);
+    expect(report.totalMySpendPaise).toBe(220000);
+    expect(report.transactionCount).toBe(2);
+    expect(report.categories[0].category).toBe("Subscription");
+    expect(report.categories[0].totalPaise).toBe(195000);
+    expect(report.categories[1].category).toBe("Food & Dining");
+    expect(report.categories[1].sharedSharePaise).toBe(25000);
   });
 });

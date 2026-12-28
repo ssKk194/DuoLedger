@@ -14,6 +14,7 @@ import { Download, Search, ShieldAlert, BarChart3, FileText, FileSpreadsheet } f
 import { formatPaiseToINR, formatDateIST, formatDateTimeIST } from "@/lib/format";
 import {
   buildAccountStatements,
+  buildMySpendReport,
   formatSignedOrBlankInr,
 } from "@/lib/ledger/statement-export";
 import { Button } from "@/components/ui/button";
@@ -47,12 +48,18 @@ export function ReportsClient({
   accounts = [],
   transactions,
   loans,
+  mySplits = [],
   currentUserId,
   requireExportConfirm,
 }: {
   accounts?: AccountRow[];
   transactions: TransactionRow[];
   loans: LoanRow[];
+  mySplits?: Array<{
+    transaction_id: string;
+    user_id: string;
+    share_amount_paise: number;
+  }>;
   currentUserId: string;
   requireExportConfirm: boolean;
 }) {
@@ -283,15 +290,119 @@ export function ReportsClient({
   function handleExportPdf() {
     if (
       !confirmExport(
-        "Generate printable PDF statement(s) separated by account?"
+        "Generate printable PDF report (My Spend Summary + Per-Account Statements)?"
       )
     ) {
       return;
     }
 
+    const spendReport = buildMySpendReport({
+      transactions,
+      mySplits,
+      currentUserId,
+      filterAccountId: exportAccountId,
+    });
+
+    const categoryRowsHtml = spendReport.categories
+      .map(
+        (cat) => `<tr>
+          <td style="font-weight:600;">${htmlEscape(cat.category)}</td>
+          <td style="text-align:right;">${formatPaiseToINR(cat.personalPaise)}</td>
+          <td style="text-align:right;">${formatPaiseToINR(cat.sharedSharePaise)}</td>
+          <td style="text-align:right;font-weight:700;">${formatPaiseToINR(cat.totalPaise)}</td>
+          <td style="text-align:right;color:#475569;">${cat.percentage.toFixed(1)}%</td>
+        </tr>`
+      )
+      .join("");
+
+    const categoryItemsHtml = spendReport.categories
+      .map((cat) => {
+        const itemsHtml = cat.items
+          .map(
+            (item) => `<tr>
+              <td style="white-space:nowrap;color:#475569;">${htmlEscape(item.dateTimeIST)}</td>
+              <td>
+                <strong>${htmlEscape(item.description)}</strong>
+                ${item.merchant ? `<span style="color:#64748b;"> · ${htmlEscape(item.merchant)}</span>` : ""}
+                ${
+                  item.isShared
+                    ? `<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:10px;">Shared part (of ${formatPaiseToINR(item.fullAmountPaise)})</span>`
+                    : `<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#f1f5f9;color:#334155;font-size:10px;">Personal</span>`
+                }
+              </td>
+              <td style="text-align:right;font-weight:600;">${formatPaiseToINR(item.mySharePaise)}</td>
+            </tr>`
+          )
+          .join("");
+
+        return `
+          <div style="margin-top:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;">
+              <span style="font-weight:700;font-size:12px;">${htmlEscape(cat.category)} (${cat.items.length})</span>
+              <span style="font-weight:700;font-size:12px;">${formatPaiseToINR(cat.totalPaise)} (${cat.percentage.toFixed(1)}%)</span>
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px;">
+              <tbody>${itemsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      })
+      .join("");
+
+    const spendReportHtml = `
+      <section>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:14px;">
+          <div>
+            <h1 style="margin:0;font-size:20px;">My Spend &amp; Category Report</h1>
+            <p style="margin:2px 0 0;color:#475569;font-size:12px;">Only your personal expenses + your exact share of approved shared expenses · Generated ${htmlEscape(formatDateTimeIST(new Date().toISOString()))}</p>
+          </div>
+          <div style="text-align:right;font-size:11px;color:#475569;">
+            ${spendReport.transactionCount} spend item(s)
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;">
+          <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;">
+            <div style="font-size:10px;text-transform:uppercase;color:#64748b;font-weight:600;">Total My Spend</div>
+            <div style="font-size:16px;font-weight:700;margin-top:2px;">${formatPaiseToINR(spendReport.totalMySpendPaise)}</div>
+          </div>
+          <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#ffffff;">
+            <div style="font-size:10px;text-transform:uppercase;color:#64748b;font-weight:600;">Personal Spend</div>
+            <div style="font-size:16px;font-weight:700;margin-top:2px;">${formatPaiseToINR(spendReport.personalSpendPaise)}</div>
+          </div>
+          <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#fffbeb;">
+            <div style="font-size:10px;text-transform:uppercase;color:#92400e;font-weight:600;">My Part from Shared</div>
+            <div style="font-size:16px;font-weight:700;margin-top:2px;color:#92400e;">${formatPaiseToINR(spendReport.mySharedSharePaise)}</div>
+          </div>
+        </div>
+
+        <h3 style="margin:0 0 6px;font-size:13px;">Spend by Category (Auto-Categorized)</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px;">
+          <thead>
+            <tr style="background:#f8fafc;border-bottom:1px solid #cbd5e1;text-align:left;">
+              <th style="padding:6px;">Category</th>
+              <th style="padding:6px;text-align:right;">Personal</th>
+              <th style="padding:6px;text-align:right;">My Shared Part</th>
+              <th style="padding:6px;text-align:right;">Total My Spend</th>
+              <th style="padding:6px;text-align:right;">Share %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${categoryRowsHtml || `<tr><td colspan="5" style="padding:10px;text-align:center;color:#64748b;">No approved spend recorded</td></tr>`}
+          </tbody>
+        </table>
+
+        ${
+          spendReport.categories.length > 0
+            ? `<h3 style="margin:0 0 4px;font-size:13px;">Where Which Spend (Itemized by Category)</h3>${categoryItemsHtml}`
+            : ""
+        }
+      </section>
+    `;
+
     const statements = getStatementsForExport();
-    const sectionsHtml = statements
-      .map((stmt, idx) => {
+    const statementsHtml = statements
+      .map((stmt) => {
         const rowsHtml = stmt.lines
           .map(
             (l) => `<tr>
@@ -305,7 +416,7 @@ export function ReportsClient({
           .join("");
 
         return `
-          <section style="${idx > 0 ? "page-break-before: always;" : ""}">
+          <section style="page-break-before: always;">
             <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
               <div>
                 <h2 style="margin:0;font-size:18px;">${htmlEscape(stmt.accountLabel)}</h2>
@@ -340,12 +451,12 @@ export function ReportsClient({
       setExportWarning("Please allow pop-ups to open the PDF print dialog.");
       return;
     }
-    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>DuoLedger Account Statements</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;color:#0f172a;} td{padding:6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}</style></head><body>${sectionsHtml}</body></html>`);
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>DuoLedger Spend Report & Statements</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;color:#0f172a;} td{padding:6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}</style></head><body>${spendReportHtml}${statementsHtml}</body></html>`);
     win.document.close();
     win.focus();
     setTimeout(() => win.print(), 250);
     setExportWarning(
-      `Prepared PDF statement for ${statements.length} account(s). Choose "Save as PDF" in the print dialog.`
+      `Prepared PDF report (My Spend summary + ${statements.length} account statement(s)). Choose "Save as PDF" in the print dialog.`
     );
   }
 
