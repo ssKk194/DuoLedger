@@ -1,3 +1,5 @@
+
+
 -- DuoLedger: Remove temporary unlock and restore strict 48-hour delete lock
 -- Restores the 48-hour deletion window on personal transactions, shared ledger entries,
 -- and external long-term payments.
