@@ -1002,6 +1002,7 @@ export function OthersClient({
             const overdueInterest = computeOverdueDailyInterest({
               outstandingPaise: item.outstanding_paise,
               dueDate: item.due_date,
+              overdueInterestSettledUntil: item.overdue_interest_settled_until,
               status: item.status,
               todayIST: today,
             });

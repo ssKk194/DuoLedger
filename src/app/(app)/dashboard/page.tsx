@@ -83,6 +83,7 @@ export default async function DashboardPage() {
       const overdueInterest = computeOverdueDailyInterest({
         outstandingPaise: l.outstanding_paise,
         dueDate: l.due_date,
+        overdueInterestSettledUntil: l.overdue_interest_settled_until,
         status: l.status,
         approvalStatus: l.approval_status,
       });

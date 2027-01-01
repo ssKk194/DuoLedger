@@ -146,4 +146,38 @@ describe("computeOverdueDailyInterest", () => {
     expect(res.accruedOverdueInterestPaise).toBe(500); // ₹5.00 total
     expect(res.totalPayableWithOverdueInterestPaise).toBe(100500); // ₹1005.00
   });
+
+  it("preserves accrued interest after partial payment (420 -> 420.84, pay 200 -> 220.84)", () => {
+    // 2 days overdue on ₹420.00 = ₹420.84
+    const beforePay = computeOverdueDailyInterest({
+      outstandingPaise: 42000,
+      dueDate: "2026-12-31",
+      status: "active",
+      todayIST: today,
+    });
+    expect(beforePay.totalPayableWithOverdueInterestPaise).toBe(42084);
+
+    // After paying ₹200.00 today (2027-01-02), SQL sets outstanding_paise = 22084 & settled_until = 2027-01-02
+    const sameDayAfterPay = computeOverdueDailyInterest({
+      outstandingPaise: 22084,
+      dueDate: "2026-12-31",
+      overdueInterestSettledUntil: today,
+      status: "partially_repaid",
+      todayIST: today,
+    });
+    expect(sameDayAfterPay.accruedOverdueInterestPaise).toBe(0);
+    expect(sameDayAfterPay.totalPayableWithOverdueInterestPaise).toBe(22084);
+
+    // Next day (2027-01-03), 0.1% accrues on ₹220.84 (+₹0.22)
+    const nextDay = computeOverdueDailyInterest({
+      outstandingPaise: 22084,
+      dueDate: "2026-12-31",
+      overdueInterestSettledUntil: today,
+      status: "partially_repaid",
+      todayIST: "2027-01-03",
+    });
+    expect(nextDay.overdueDays).toBe(1);
+    expect(nextDay.accruedOverdueInterestPaise).toBe(22);
+    expect(nextDay.totalPayableWithOverdueInterestPaise).toBe(22106);
+  });
 });

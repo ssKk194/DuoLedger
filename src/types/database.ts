@@ -448,6 +448,7 @@ export interface Database {
           outstanding_paise: number;
           loan_date: string;
           due_date: string | null;
+          overdue_interest_settled_until?: string | null;
           repayment_schedule: string;
           description: string;
           status: LoanStatus;
@@ -470,6 +471,7 @@ export interface Database {
           outstanding_paise: number;
           loan_date?: string;
           due_date?: string | null;
+          overdue_interest_settled_until?: string | null;
           repayment_schedule?: string;
           description: string;
           status?: LoanStatus;
@@ -481,6 +483,7 @@ export interface Database {
         };
         Update: {
           due_date?: string | null;
+          overdue_interest_settled_until?: string | null;
           repayment_schedule?: string;
           description?: string;
           status?: LoanStatus;
@@ -532,6 +535,7 @@ export interface Database {
           outstanding_paise: number;
           payment_date: string;
           due_date: string | null;
+          overdue_interest_settled_until?: string | null;
           interest_type: "none" | "monthly" | "yearly";
           interest_rate_bps: number;
           description: string;
@@ -552,6 +556,7 @@ export interface Database {
           outstanding_paise: number;
           payment_date?: string;
           due_date?: string | null;
+          overdue_interest_settled_until?: string | null;
           interest_type?: "none" | "monthly" | "yearly";
           interest_rate_bps?: number;
           description: string;

@@ -38,11 +38,19 @@ export const OVERDUE_DAILY_INTEREST_PCT = 0.1;
 export function computeOverdueDailyInterest(params: {
   outstandingPaise: number;
   dueDate: string | null | undefined;
+  overdueInterestSettledUntil?: string | null | undefined;
   status: string;
   approvalStatus?: string;
   todayIST?: string;
 }): OverdueDailyInterestResult {
-  const { outstandingPaise, dueDate, status, approvalStatus, todayIST } = params;
+  const {
+    outstandingPaise,
+    dueDate,
+    overdueInterestSettledUntil,
+    status,
+    approvalStatus,
+    todayIST,
+  } = params;
 
   const base = Math.max(0, outstandingPaise);
   const empty: OverdueDailyInterestResult = {
@@ -61,7 +69,13 @@ export function computeOverdueDailyInterest(params: {
   const todayDays = parseYMDToUTCDays(todayIST ?? getTodayISTInput());
   if (dueDays === null || todayDays === null) return empty;
 
-  const overdueDays = todayDays - dueDays;
+  const settledDays = overdueInterestSettledUntil
+    ? parseYMDToUTCDays(overdueInterestSettledUntil)
+    : null;
+  const effectiveStartDays =
+    settledDays !== null ? Math.max(dueDays, settledDays) : dueDays;
+
+  const overdueDays = todayDays - effectiveStartDays;
   if (overdueDays <= 0) return empty;
 
   const dailyInterestPaise = Math.round(base * (OVERDUE_DAILY_INTEREST_PCT / 100));

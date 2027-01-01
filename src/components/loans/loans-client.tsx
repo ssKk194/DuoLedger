@@ -738,6 +738,7 @@ export function LoansClient({
             const overdueInterest = computeOverdueDailyInterest({
               outstandingPaise: loan.outstanding_paise,
               dueDate: loan.due_date,
+              overdueInterestSettledUntil: loan.overdue_interest_settled_until,
               status: loan.status,
               approvalStatus: loan.approval_status,
               todayIST: today,

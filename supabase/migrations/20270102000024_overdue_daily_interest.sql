@@ -1,6 +1,12 @@
 -- DuoLedger: Support 0.1% daily overdue interest when long-term payments pass due_date
--- Both internal (loans) and external (external_long_term_payments) repayments allow
--- paying up to outstanding_paise + round(outstanding_paise * 0.001 * overdue_days).
+-- Capitalizes accrued overdue interest on partial repayments and tracks overdue_interest_settled_until
+-- so previously accrued interest is preserved and future days accrue 0.1%/day on the new remaining balance.
+
+alter table public.loans
+  add column if not exists overdue_interest_settled_until date;
+
+alter table public.external_long_term_payments
+  add column if not exists overdue_interest_settled_until date;
 
 create or replace function public.record_loan_repayment_atomic(
   p_loan_id uuid,
@@ -20,11 +26,13 @@ declare
   v_user_id uuid;
   v_loan public.loans%rowtype;
   v_today_ist date;
+  v_interest_start_date date;
   v_overdue_days integer := 0;
   v_overdue_interest_paise bigint := 0;
   v_effective_due_paise bigint;
   v_new_outstanding bigint;
   v_new_status public.loan_status;
+  v_new_settled_until date;
   v_repayment_id uuid;
   v_tx_id uuid;
 begin
@@ -47,10 +55,20 @@ begin
   end if;
 
   v_today_ist := (now() at time zone 'Asia/Kolkata')::date;
-  if v_loan.due_date is not null and v_today_ist > v_loan.due_date then
-    v_overdue_days := v_today_ist - v_loan.due_date;
-    v_overdue_interest_paise := round(v_loan.outstanding_paise * 0.001 * v_overdue_days)::bigint;
+  v_new_settled_until := v_loan.overdue_interest_settled_until;
+
+  if v_loan.due_date is not null then
+    v_interest_start_date := greatest(
+      v_loan.due_date,
+      coalesce(v_loan.overdue_interest_settled_until, v_loan.due_date)
+    );
+    if v_today_ist > v_interest_start_date then
+      v_overdue_days := v_today_ist - v_interest_start_date;
+      v_overdue_interest_paise := round(v_loan.outstanding_paise * 0.001 * v_overdue_days)::bigint;
+      v_new_settled_until := v_today_ist;
+    end if;
   end if;
+
   v_effective_due_paise := v_loan.outstanding_paise + v_overdue_interest_paise;
 
   if p_amount_paise <= 0 or p_amount_paise > v_effective_due_paise then
@@ -67,11 +85,7 @@ begin
     raise exception 'Destination account is invalid or inactive';
   end if;
 
-  if p_amount_paise >= v_loan.outstanding_paise then
-    v_new_outstanding := 0;
-  else
-    v_new_outstanding := v_loan.outstanding_paise - p_amount_paise;
-  end if;
+  v_new_outstanding := greatest(0, v_effective_due_paise - p_amount_paise);
 
   if p_repayment_kind = 'waiver' and v_new_outstanding = 0 then
     v_new_status := 'waived';
@@ -116,7 +130,8 @@ begin
 
   update public.loans
   set outstanding_paise = v_new_outstanding,
-      status = v_new_status
+      status = v_new_status,
+      overdue_interest_settled_until = v_new_settled_until
   where id = p_loan_id;
 
   return v_repayment_id;
@@ -140,11 +155,13 @@ declare
   v_user_id uuid;
   v_ext public.external_long_term_payments%rowtype;
   v_today_ist date;
+  v_interest_start_date date;
   v_overdue_days integer := 0;
   v_overdue_interest_paise bigint := 0;
   v_effective_due_paise bigint;
   v_new_outstanding bigint;
   v_new_status text;
+  v_new_settled_until date;
   v_repayment_id uuid;
   v_tx_id uuid;
   v_tx_type public.transaction_type;
@@ -168,21 +185,27 @@ begin
   end if;
 
   v_today_ist := (now() at time zone 'Asia/Kolkata')::date;
-  if v_ext.due_date is not null and v_today_ist > v_ext.due_date then
-    v_overdue_days := v_today_ist - v_ext.due_date;
-    v_overdue_interest_paise := round(v_ext.outstanding_paise * 0.001 * v_overdue_days)::bigint;
+  v_new_settled_until := v_ext.overdue_interest_settled_until;
+
+  if v_ext.due_date is not null then
+    v_interest_start_date := greatest(
+      v_ext.due_date,
+      coalesce(v_ext.overdue_interest_settled_until, v_ext.due_date)
+    );
+    if v_today_ist > v_interest_start_date then
+      v_overdue_days := v_today_ist - v_interest_start_date;
+      v_overdue_interest_paise := round(v_ext.outstanding_paise * 0.001 * v_overdue_days)::bigint;
+      v_new_settled_until := v_today_ist;
+    end if;
   end if;
+
   v_effective_due_paise := v_ext.outstanding_paise + v_overdue_interest_paise;
 
   if p_amount_paise <= 0 or p_amount_paise > v_effective_due_paise then
     raise exception 'Payment amount must be between 1 paise and total due balance';
   end if;
 
-  if p_amount_paise >= v_ext.outstanding_paise then
-    v_new_outstanding := 0;
-  else
-    v_new_outstanding := v_ext.outstanding_paise - p_amount_paise;
-  end if;
+  v_new_outstanding := greatest(0, v_effective_due_paise - p_amount_paise);
 
   if p_repayment_kind = 'waiver' and v_new_outstanding = 0 then
     v_new_status := 'waived';
@@ -237,7 +260,8 @@ begin
 
   update public.external_long_term_payments
   set outstanding_paise = v_new_outstanding,
-      status = v_new_status
+      status = v_new_status,
+      overdue_interest_settled_until = v_new_settled_until
   where id = p_external_payment_id;
 
   return v_repayment_id;
