@@ -339,7 +339,16 @@ export function LoansClient({
                       {loan.interest_type !== "none" && loan.interest_rate_bps > 0
                         ? ` · ${(loan.interest_rate_bps / 100).toFixed(2).replace(/\.00$/, "")}% ${loan.interest_type}`
                         : ""}
+                      {loan.due_date
+                        ? ` · Due ${formatDateIST(loan.due_date)}`
+                        : ""}
                     </p>
+                    {loan.due_date && (
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                        Overdue rule: +0.1% daily overdue interest applies if
+                        unpaid after {formatDateIST(loan.due_date)}.
+                      </p>
+                    )}
                     {needsPayerAccount && (
                       <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
                         You paid {formatPaiseToINR(loan.principal_paise)} —
@@ -525,8 +534,9 @@ export function LoansClient({
                   </button>
                 )}
                 <p className="text-[11px] text-slate-500">
-                  Leave empty if none. Alerts trigger 1m, 15d, 5d, 1d before
-                  &amp; critical after due date.
+                  Leave empty if none. Alerts trigger 1m, 15d, 5d, 1d before.
+                  After the due date, +0.1% daily overdue interest applies
+                  automatically.
                 </p>
               </div>
               <div className="space-y-1.5">
@@ -761,6 +771,39 @@ export function LoansClient({
                 </CardHeader>
 
                 <CardContent className="space-y-3">
+                  {overdueInterest.accruedOverdueInterestPaise > 0 ? (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+                      <span className="font-semibold">
+                        Overdue by {overdueInterest.overdueDays} day
+                        {overdueInterest.overdueDays === 1 ? "" : "s"}:
+                      </span>{" "}
+                      0.1% daily overdue interest (+
+                      {formatPaiseToINR(overdueInterest.dailyInterestPaise)}
+                      /day, total +
+                      {formatPaiseToINR(
+                        overdueInterest.accruedOverdueInterestPaise
+                      )}
+                      ) is added to base{" "}
+                      {formatPaiseToINR(loan.outstanding_paise)} ={" "}
+                      <span className="font-semibold">
+                        {formatPaiseToINR(
+                          overdueInterest.totalPayableWithOverdueInterestPaise
+                        )}{" "}
+                        payable
+                      </span>
+                      .
+                    </div>
+                  ) : (
+                    isOpen &&
+                    loan.due_date && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Due {formatDateIST(loan.due_date)} · Note: +0.1% daily
+                        overdue interest applies automatically if unpaid after
+                        the due date.
+                      </p>
+                    )
+                  )}
+
                   {loan.repayments.length > 0 && (
                     <div className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
                       <p className="font-semibold text-slate-600 dark:text-slate-300">

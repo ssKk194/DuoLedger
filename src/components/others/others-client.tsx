@@ -592,6 +592,10 @@ export function OthersClient({
                         </span>
                       </button>
                     )}
+                    <p className="text-[11px] text-slate-500">
+                      If set, +0.1% daily overdue interest applies automatically
+                      after the due date.
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Interest</Label>
@@ -1072,6 +1076,39 @@ export function OthersClient({
                 </CardHeader>
 
                 <CardContent className="space-y-3">
+                  {overdueInterest.accruedOverdueInterestPaise > 0 ? (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+                      <span className="font-semibold">
+                        Overdue by {overdueInterest.overdueDays} day
+                        {overdueInterest.overdueDays === 1 ? "" : "s"}:
+                      </span>{" "}
+                      0.1% daily overdue interest (+
+                      {formatPaiseToINR(overdueInterest.dailyInterestPaise)}
+                      /day, total +
+                      {formatPaiseToINR(
+                        overdueInterest.accruedOverdueInterestPaise
+                      )}
+                      ) is added to base{" "}
+                      {formatPaiseToINR(item.outstanding_paise)} ={" "}
+                      <span className="font-semibold">
+                        {formatPaiseToINR(
+                          overdueInterest.totalPayableWithOverdueInterestPaise
+                        )}{" "}
+                        payable
+                      </span>
+                      .
+                    </div>
+                  ) : (
+                    isOpen &&
+                    item.due_date && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Due {formatDateIST(item.due_date)} · Note: +0.1% daily
+                        overdue interest applies automatically if unpaid after
+                        the due date.
+                      </p>
+                    )
+                  )}
+
                   {item.repayments.length > 0 && (
                     <div className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900">
                       <p className="font-semibold text-slate-600 dark:text-slate-300">
