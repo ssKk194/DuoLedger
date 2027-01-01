@@ -31,7 +31,10 @@ import {
   getNowISTInput,
   isWithinTwoDays,
 } from "@/lib/format";
-import { getDueDateAlert } from "@/lib/due-date-alerts";
+import {
+  computeOverdueDailyInterest,
+  getDueDateAlert,
+} from "@/lib/due-date-alerts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -983,6 +986,12 @@ export function OthersClient({
               status: item.status,
               todayIST: today,
             });
+            const overdueInterest = computeOverdueDailyInterest({
+              outstandingPaise: item.outstanding_paise,
+              dueDate: item.due_date,
+              status: item.status,
+              todayIST: today,
+            });
             return (
               <Card key={item.id}>
                 <CardHeader className="flex flex-col justify-between gap-2 pb-3 sm:flex-row sm:items-center">
@@ -1020,6 +1029,15 @@ export function OthersClient({
                           {dueAlert.badge}
                         </Badge>
                       )}
+                      {overdueInterest.accruedOverdueInterestPaise > 0 && (
+                        <Badge variant="destructive">
+                          +0.1%/day overdue (+
+                          {formatPaiseToINR(
+                            overdueInterest.accruedOverdueInterestPaise
+                          )}
+                          )
+                        </Badge>
+                      )}
                     </div>
                     <CardDescription>
                       {item.direction === "you_gave"
@@ -1034,11 +1052,22 @@ export function OthersClient({
                   <div className="text-left sm:text-right">
                     <p className="text-xs text-slate-500">Outstanding</p>
                     <p className="text-lg font-semibold tabular-nums">
-                      {formatPaiseToINR(item.outstanding_paise)}
+                      {formatPaiseToINR(
+                        overdueInterest.totalPayableWithOverdueInterestPaise
+                      )}
                       <span className="ml-1 text-xs font-normal text-slate-400">
                         / {formatPaiseToINR(item.principal_paise)}
                       </span>
                     </p>
+                    {overdueInterest.accruedOverdueInterestPaise > 0 && (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                        Base {formatPaiseToINR(item.outstanding_paise)} +{" "}
+                        {formatPaiseToINR(
+                          overdueInterest.accruedOverdueInterestPaise
+                        )}{" "}
+                        ({overdueInterest.overdueDays}d × 0.1%/day)
+                      </p>
+                    )}
                   </div>
                 </CardHeader>
 
@@ -1078,7 +1107,10 @@ export function OthersClient({
                             setActiveExtId(item.id);
                             setRepKind("flexible");
                             setRepAmount(
-                              (item.outstanding_paise / 100).toFixed(2)
+                              (
+                                overdueInterest.totalPayableWithOverdueInterestPaise /
+                                100
+                              ).toFixed(2)
                             );
                             setRepAccountId(activeAccounts[0]?.id ?? "");
                             setRepChannel("upi");

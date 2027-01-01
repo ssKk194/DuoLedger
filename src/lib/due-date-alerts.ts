@@ -21,6 +21,63 @@ function parseYMDToUTCDays(ymd: string): number | null {
   return Math.floor(ms / 86_400_000);
 }
 
+export interface OverdueDailyInterestResult {
+  overdueDays: number;
+  dailyInterestRatePct: number;
+  dailyInterestPaise: number;
+  accruedOverdueInterestPaise: number;
+  totalPayableWithOverdueInterestPaise: number;
+}
+
+export const OVERDUE_DAILY_INTEREST_PCT = 0.1;
+
+/**
+ * When an open long-term payment goes past its due date, it accrues
+ * 0.1% simple daily interest on the outstanding balance for each overdue IST day.
+ */
+export function computeOverdueDailyInterest(params: {
+  outstandingPaise: number;
+  dueDate: string | null | undefined;
+  status: string;
+  approvalStatus?: string;
+  todayIST?: string;
+}): OverdueDailyInterestResult {
+  const { outstandingPaise, dueDate, status, approvalStatus, todayIST } = params;
+
+  const base = Math.max(0, outstandingPaise);
+  const empty: OverdueDailyInterestResult = {
+    overdueDays: 0,
+    dailyInterestRatePct: OVERDUE_DAILY_INTEREST_PCT,
+    dailyInterestPaise: 0,
+    accruedOverdueInterestPaise: 0,
+    totalPayableWithOverdueInterestPaise: base,
+  };
+
+  if (base <= 0 || !dueDate) return empty;
+  if (status === "repaid" || status === "waived") return empty;
+  if (approvalStatus === "rejected") return empty;
+
+  const dueDays = parseYMDToUTCDays(dueDate);
+  const todayDays = parseYMDToUTCDays(todayIST ?? getTodayISTInput());
+  if (dueDays === null || todayDays === null) return empty;
+
+  const overdueDays = todayDays - dueDays;
+  if (overdueDays <= 0) return empty;
+
+  const dailyInterestPaise = Math.round(base * (OVERDUE_DAILY_INTEREST_PCT / 100));
+  const accruedOverdueInterestPaise = Math.round(
+    base * (OVERDUE_DAILY_INTEREST_PCT / 100) * overdueDays
+  );
+
+  return {
+    overdueDays,
+    dailyInterestRatePct: OVERDUE_DAILY_INTEREST_PCT,
+    dailyInterestPaise,
+    accruedOverdueInterestPaise,
+    totalPayableWithOverdueInterestPaise: base + accruedOverdueInterestPaise,
+  };
+}
+
 /**
  * Computes due-date reminder & critical alert tiers in IST calendar days:
  * - Overdue (< 0 days): critical alert

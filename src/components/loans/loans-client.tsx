@@ -14,7 +14,10 @@ import {
   recordLoanRepaymentAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
-import { getDueDateAlert } from "@/lib/due-date-alerts";
+import {
+  computeOverdueDailyInterest,
+  getDueDateAlert,
+} from "@/lib/due-date-alerts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -661,6 +664,13 @@ export function LoansClient({
               approvalStatus: loan.approval_status,
               todayIST: today,
             });
+            const overdueInterest = computeOverdueDailyInterest({
+              outstandingPaise: loan.outstanding_paise,
+              dueDate: loan.due_date,
+              status: loan.status,
+              approvalStatus: loan.approval_status,
+              todayIST: today,
+            });
 
             return (
               <Card key={loan.id}>
@@ -705,6 +715,15 @@ export function LoansClient({
                           {cardDueAlert.badge}
                         </Badge>
                       )}
+                      {overdueInterest.accruedOverdueInterestPaise > 0 && (
+                        <Badge variant="destructive">
+                          +0.1%/day overdue (+
+                          {formatPaiseToINR(
+                            overdueInterest.accruedOverdueInterestPaise
+                          )}
+                          )
+                        </Badge>
+                      )}
                     </div>
                     <CardDescription>
                       {nameFor(loan.lender_id)} paid for{" "}
@@ -722,11 +741,22 @@ export function LoansClient({
                   <div className="text-left sm:text-right">
                     <p className="text-xs text-slate-500">Outstanding</p>
                     <p className="text-lg font-semibold tabular-nums">
-                      {formatPaiseToINR(loan.outstanding_paise)}
+                      {formatPaiseToINR(
+                        overdueInterest.totalPayableWithOverdueInterestPaise
+                      )}
                       <span className="ml-1 text-xs font-normal text-slate-400">
                         / {formatPaiseToINR(loan.principal_paise)}
                       </span>
                     </p>
+                    {overdueInterest.accruedOverdueInterestPaise > 0 && (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                        Base {formatPaiseToINR(loan.outstanding_paise)} +{" "}
+                        {formatPaiseToINR(
+                          overdueInterest.accruedOverdueInterestPaise
+                        )}{" "}
+                        ({overdueInterest.overdueDays}d × 0.1%/day)
+                      </p>
+                    )}
                   </div>
                 </CardHeader>
 
@@ -763,7 +793,9 @@ export function LoansClient({
                           <UpiPaymentHelper
                             recipientName={partnerName}
                             upiList={partnerUpis}
-                            amountPaise={loan.outstanding_paise}
+                            amountPaise={
+                              overdueInterest.totalPayableWithOverdueInterestPaise
+                            }
                             note={`Long-Term Payment: ${loan.description}`}
                           />
                         )}
@@ -777,9 +809,10 @@ export function LoansClient({
                             repaymentForm.reset({
                               loanId: loan.id,
                               repaymentKind: "flexible",
-                              amountInr: (loan.outstanding_paise / 100).toFixed(
-                                2
-                              ),
+                              amountInr: (
+                                overdueInterest.totalPayableWithOverdueInterestPaise /
+                                100
+                              ).toFixed(2),
                               accountId: isLender
                                 ? (partnerAccounts[0]?.id ?? "")
                                 : (activeAccounts[0]?.id ?? ""),

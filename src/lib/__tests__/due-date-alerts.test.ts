@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getDueDateAlert } from "@/lib/due-date-alerts";
+import {
+  computeOverdueDailyInterest,
+  getDueDateAlert,
+} from "@/lib/due-date-alerts";
 
 describe("getDueDateAlert", () => {
   const today = "2026-12-12";
@@ -95,5 +98,52 @@ describe("getDueDateAlert", () => {
         todayIST: today,
       })
     ).toBeNull();
+  });
+});
+
+describe("computeOverdueDailyInterest", () => {
+  const today = "2027-01-02";
+
+  it("returns 0 overdue interest when not overdue, repaid, or missing due date", () => {
+    expect(
+      computeOverdueDailyInterest({
+        outstandingPaise: 100000,
+        dueDate: "2027-01-02",
+        status: "active",
+        todayIST: today,
+      }).accruedOverdueInterestPaise
+    ).toBe(0);
+
+    expect(
+      computeOverdueDailyInterest({
+        outstandingPaise: 100000,
+        dueDate: "2026-12-28",
+        status: "repaid",
+        todayIST: today,
+      }).accruedOverdueInterestPaise
+    ).toBe(0);
+
+    expect(
+      computeOverdueDailyInterest({
+        outstandingPaise: 100000,
+        dueDate: null,
+        status: "active",
+        todayIST: today,
+      }).accruedOverdueInterestPaise
+    ).toBe(0);
+  });
+
+  it("adds 0.1% interest per overdue day on outstanding balance", () => {
+    const res = computeOverdueDailyInterest({
+      outstandingPaise: 100000, // ₹1000.00
+      dueDate: "2026-12-28", // 5 days overdue on 2027-01-02
+      status: "active",
+      todayIST: today,
+    });
+
+    expect(res.overdueDays).toBe(5);
+    expect(res.dailyInterestPaise).toBe(100); // ₹1.00/day
+    expect(res.accruedOverdueInterestPaise).toBe(500); // ₹5.00 total
+    expect(res.totalPayableWithOverdueInterestPaise).toBe(100500); // ₹1005.00
   });
 });

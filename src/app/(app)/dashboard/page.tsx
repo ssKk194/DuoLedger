@@ -7,7 +7,12 @@ import {
   computeNetSharedBalancePaise,
 } from "@/lib/ledger/math";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
-import { getDueDateAlert, type DueAlertLevel } from "@/lib/due-date-alerts";
+import {
+  computeOverdueDailyInterest,
+  getDueDateAlert,
+  type DueAlertLevel,
+} from "@/lib/due-date-alerts";
+import { formatPaiseToINR } from "@/lib/format";
 
 export default async function DashboardPage() {
   const ctx = await getAuthenticatedContext({ requireWorkspace: true });
@@ -75,14 +80,24 @@ export default async function DashboardPage() {
         approvalStatus: l.approval_status,
       });
       if (!alert) return null;
+      const overdueInterest = computeOverdueDailyInterest({
+        outstandingPaise: l.outstanding_paise,
+        dueDate: l.due_date,
+        status: l.status,
+        approvalStatus: l.approval_status,
+      });
+      const messageWithInterest =
+        overdueInterest.accruedOverdueInterestPaise > 0
+          ? `${alert.message} · +${formatPaiseToINR(overdueInterest.accruedOverdueInterestPaise)} overdue interest (0.1%/day)`
+          : alert.message;
       return {
         id: l.id,
         description: l.description,
-        outstandingPaise: l.outstanding_paise,
+        outstandingPaise: overdueInterest.totalPayableWithOverdueInterestPaise,
         level: alert.level as DueAlertLevel,
         badge: alert.badge,
         title: alert.title,
-        message: alert.message,
+        message: messageWithInterest,
         daysRemaining: alert.daysRemaining,
       };
     })
