@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { HandCoins, Loader2, CheckCircle2, Clock, Check, X, AlertTriangle, BellRing } from "lucide-react";
+import { HandCoins, Loader2, CheckCircle2, Clock, Check, X, AlertTriangle, BellRing, Calendar } from "lucide-react";
 import {
   createLoanSchema,
   recordLoanRepaymentSchema,
@@ -12,6 +12,7 @@ import {
   createLoanAction,
   reviewLongTermPaymentAction,
   recordLoanRepaymentAction,
+  updateLongTermDueDateAction,
 } from "@/app/actions/ledger";
 import { formatPaiseToINR, formatDateIST, getTodayISTInput } from "@/lib/format";
 import {
@@ -79,6 +80,12 @@ export function LoansClient({
   const [approvalAccountByLoan, setApprovalAccountByLoan] = useState<
     Record<string, string>
   >({});
+  const [approvalDueDateByLoan, setApprovalDueDateByLoan] = useState<
+    Record<string, string>
+  >({});
+  const [editingDueLoanId, setEditingDueLoanId] = useState<string | null>(null);
+  const [editingDueDateVal, setEditingDueDateVal] = useState("");
+  const [savingDueDate, setSavingDueDate] = useState(false);
 
   const activeAccounts = accounts.filter((a) => a.status === "active");
   const today = getTodayISTInput();
@@ -172,10 +179,22 @@ export function LoansClient({
   async function handleReview(
     loanId: string,
     decision: "approved" | "rejected",
-    accountId?: string | null
+    accountId?: string | null,
+    dueDateOverride?: string
   ) {
     setMsg(null);
     setReviewingId(loanId);
+    if (decision === "approved" && dueDateOverride !== undefined) {
+      const dueRes = await updateLongTermDueDateAction(
+        loanId,
+        dueDateOverride || null
+      );
+      if (!dueRes.ok) {
+        setMsg({ type: "destructive", text: dueRes.error });
+        setReviewingId(null);
+        return;
+      }
+    }
     const res = await reviewLongTermPaymentAction(loanId, decision, accountId);
     if (res.ok) {
       triggerLiveSync();
@@ -184,6 +203,20 @@ export function LoansClient({
       setMsg({ type: "destructive", text: res.error });
     }
     setReviewingId(null);
+  }
+
+  async function handleSaveDueDate(loanId: string, nextDate: string | null) {
+    setMsg(null);
+    setSavingDueDate(true);
+    const res = await updateLongTermDueDateAction(loanId, nextDate);
+    if (res.ok) {
+      triggerLiveSync();
+      setMsg({ type: "success", text: res.message ?? "Due date updated." });
+      setEditingDueLoanId(null);
+    } else {
+      setMsg({ type: "destructive", text: res.error });
+    }
+    setSavingDueDate(false);
   }
 
   async function onRecordRepayment(values: RecordRepaymentInput) {
@@ -381,6 +414,29 @@ export function LoansClient({
                           <option value="">Don&apos;t deduct an account</option>
                         </select>
                       )}
+                      {!isCreator && loan.lender_id === currentUserId && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-500">
+                            Due date:
+                          </span>
+                          <Input
+                            type="date"
+                            aria-label="Set due date on approval"
+                            value={
+                              approvalDueDateByLoan[loan.id] ??
+                              loan.due_date ??
+                              ""
+                            }
+                            onChange={(e) =>
+                              setApprovalDueDateByLoan((prev) => ({
+                                ...prev,
+                                [loan.id]: e.target.value,
+                              }))
+                            }
+                            className="h-8 w-36 text-xs"
+                          />
+                        </div>
+                      )}
                       <Button
                         size="sm"
                         disabled={reviewingId === loan.id}
@@ -390,7 +446,10 @@ export function LoansClient({
                             "approved",
                             needsPayerAccount
                               ? selectedApproveAccount || null
-                              : null
+                              : null,
+                            loan.lender_id === currentUserId
+                              ? approvalDueDateByLoan[loan.id]
+                              : undefined
                           )
                         }
                       >
@@ -871,7 +930,74 @@ export function LoansClient({
                             ? "Record payment received or waiver"
                             : "Record instalment payment"}
                         </Button>
+                        {loan.lender_id === currentUserId &&
+                          editingDueLoanId !== loan.id && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditingDueLoanId(loan.id);
+                                setEditingDueDateVal(loan.due_date ?? "");
+                              }}
+                            >
+                              <Calendar className="h-3.5 w-3.5" />
+                              {loan.due_date ? "Edit due date" : "Set due date"}
+                            </Button>
+                          )}
                       </div>
+                      {loan.lender_id === currentUserId &&
+                        editingDueLoanId === loan.id && (
+                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                            <Label
+                              htmlFor={`edit-due-${loan.id}`}
+                              className="text-xs"
+                            >
+                              Due date:
+                            </Label>
+                            <Input
+                              id={`edit-due-${loan.id}`}
+                              type="date"
+                              value={editingDueDateVal}
+                              onChange={(e) =>
+                                setEditingDueDateVal(e.target.value)
+                              }
+                              className="h-8 w-40 text-xs"
+                            />
+                            <Button
+                              size="sm"
+                              disabled={savingDueDate}
+                              onClick={() =>
+                                handleSaveDueDate(
+                                  loan.id,
+                                  editingDueDateVal || null
+                                )
+                              }
+                            >
+                              {savingDueDate && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              Save
+                            </Button>
+                            {loan.due_date && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={savingDueDate}
+                                onClick={() => handleSaveDueDate(loan.id, null)}
+                              >
+                                Clear
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={savingDueDate}
+                              onClick={() => setEditingDueLoanId(null)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   )}
 

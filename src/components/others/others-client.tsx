@@ -16,12 +16,15 @@ import {
   ArrowRight,
   Trash2,
   Lock,
+  Calendar,
 } from "lucide-react";
 import {
   createExternalLongTermPaymentAction,
   recordExternalLongTermRepaymentAction,
   deleteExternalLongTermPaymentAction,
+  updateExternalLongTermDueDateAction,
 } from "@/app/actions/others";
+import { triggerLiveSync } from "@/components/layout/realtime-sync";
 import { createTransactionAction } from "@/app/actions/ledger";
 import { createOrderAction, createRecurringAction } from "@/app/actions/modules";
 import {
@@ -168,6 +171,10 @@ export function OthersClient({
   const [repNote, setRepNote] = useState("");
 
   // Expense / Income state
+  const [editingDueExtId, setEditingDueExtId] = useState<string | null>(null);
+  const [editingDueExtVal, setEditingDueExtVal] = useState("");
+  const [savingExtDueDate, setSavingExtDueDate] = useState(false);
+
   const [txPerson, setTxPerson] = useState("");
   const [txAmount, setTxAmount] = useState("");
   const [txDesc, setTxDesc] = useState("");
@@ -1159,6 +1166,21 @@ export function OthersClient({
                             : "Record payment back or waiver"}
                         </Button>
                       )}
+                      {isOpen &&
+                        item.direction === "you_gave" &&
+                        editingDueExtId !== item.id && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingDueExtId(item.id);
+                              setEditingDueExtVal(item.due_date ?? "");
+                            }}
+                          >
+                            <Calendar className="h-3.5 w-3.5" />
+                            {item.due_date ? "Edit due date" : "Set due date"}
+                          </Button>
+                        )}
                       {isWithinTwoDays(item.created_at) ? (
                         <Button
                           size="sm"
@@ -1183,6 +1205,99 @@ export function OthersClient({
                       )}
                     </div>
                   )}
+
+                  {activeExtId !== item.id &&
+                    item.direction === "you_gave" &&
+                    editingDueExtId === item.id && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                        <Label
+                          htmlFor={`ext-edit-due-${item.id}`}
+                          className="text-xs"
+                        >
+                          Due date:
+                        </Label>
+                        <Input
+                          id={`ext-edit-due-${item.id}`}
+                          type="date"
+                          value={editingDueExtVal}
+                          onChange={(e) => setEditingDueExtVal(e.target.value)}
+                          className="h-8 w-40 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={savingExtDueDate}
+                          onClick={async () => {
+                            setMsg(null);
+                            setSavingExtDueDate(true);
+                            const res =
+                              await updateExternalLongTermDueDateAction(
+                                item.id,
+                                editingDueExtVal || null
+                              );
+                            if (res.ok) {
+                              triggerLiveSync();
+                              setMsg({
+                                type: "success",
+                                text: res.message ?? "Due date updated.",
+                              });
+                              setEditingDueExtId(null);
+                            } else {
+                              setMsg({
+                                type: "destructive",
+                                text: res.error ?? "Failed to update due date.",
+                              });
+                            }
+                            setSavingExtDueDate(false);
+                          }}
+                        >
+                          {savingExtDueDate && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          )}
+                          Save
+                        </Button>
+                        {item.due_date && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={savingExtDueDate}
+                            onClick={async () => {
+                              setMsg(null);
+                              setSavingExtDueDate(true);
+                              const res =
+                                await updateExternalLongTermDueDateAction(
+                                  item.id,
+                                  null
+                                );
+                              if (res.ok) {
+                                triggerLiveSync();
+                                setMsg({
+                                  type: "success",
+                                  text: res.message ?? "Due date cleared.",
+                                });
+                                setEditingDueExtId(null);
+                              } else {
+                                setMsg({
+                                  type: "destructive",
+                                  text:
+                                    res.error ?? "Failed to clear due date.",
+                                });
+                              }
+                              setSavingExtDueDate(false);
+                            }}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={savingExtDueDate}
+                          onClick={() => setEditingDueExtId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
 
                   {activeExtId === item.id && (
                     <form

@@ -259,3 +259,47 @@ export async function deleteExternalLongTermPaymentAction(
     message: "External long-term payment deleted and account balances updated.",
   };
 }
+
+export async function updateExternalLongTermDueDateAction(
+  externalPaymentId: string,
+  dueDate: string | null
+): Promise<{ ok: boolean; message?: string; error?: string }> {
+  const ctx = await getAuthenticatedContext({ requireWorkspace: true });
+  const trimmed = dueDate?.trim() || null;
+  if (trimmed && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return { ok: false, error: "Invalid due date format (YYYY-MM-DD)." };
+  }
+
+  const supabase = await createClient();
+  const { data: ext, error: fetchErr } = await supabase
+    .from("external_long_term_payments")
+    .select("id, owner_id, direction")
+    .eq("id", externalPaymentId)
+    .single();
+
+  if (fetchErr || !ext) {
+    return { ok: false, error: "External long-term payment not found." };
+  }
+
+  if (ext.owner_id !== ctx.user.id || ext.direction !== "you_gave") {
+    return {
+      ok: false,
+      error: "Only the payer can set or change the due date.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("external_long_term_payments")
+    .update({ due_date: trimmed })
+    .eq("id", externalPaymentId);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/others");
+  return {
+    ok: true,
+    message: trimmed ? `Due date set to ${trimmed}.` : "Due date cleared.",
+  };
+}

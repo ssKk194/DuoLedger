@@ -541,6 +541,51 @@ export async function reviewLongTermPaymentAction(
   };
 }
 
+export async function updateLongTermDueDateAction(
+  loanId: string,
+  dueDate: string | null
+): Promise<ActionResult> {
+  const { userId } = await getFastActionContext();
+  const trimmed = dueDate?.trim() || null;
+  if (trimmed && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return { ok: false, error: "Invalid due date format (YYYY-MM-DD)." };
+  }
+
+  const supabase = await createClient();
+  const { data: loan, error: fetchErr } = await supabase
+    .from("loans")
+    .select("id, lender_id")
+    .eq("id", loanId)
+    .single();
+
+  if (fetchErr || !loan) {
+    return { ok: false, error: "Long-term payment not found." };
+  }
+
+  if (loan.lender_id !== userId) {
+    return {
+      ok: false,
+      error: "Only the person who paid the amount can set or change the due date.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("loans")
+    .update({ due_date: trimmed })
+    .eq("id", loanId);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/loans");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: trimmed ? `Due date set to ${trimmed}.` : "Due date cleared.",
+  };
+}
+
 export async function recordLoanRepaymentAction(
   values: unknown
 ): Promise<ActionResult> {
