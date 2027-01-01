@@ -37,6 +37,8 @@ export const OVERDUE_DAILY_INTEREST_PCT = 0.1;
  */
 export function computeOverdueDailyInterest(params: {
   outstandingPaise: number;
+  principalPaise?: number;
+  repayments?: Array<{ amount_paise: number; created_at: string }>;
   dueDate: string | null | undefined;
   overdueInterestSettledUntil?: string | null | undefined;
   status: string;
@@ -45,6 +47,8 @@ export function computeOverdueDailyInterest(params: {
 }): OverdueDailyInterestResult {
   const {
     outstandingPaise,
+    principalPaise,
+    repayments,
     dueDate,
     overdueInterestSettledUntil,
     status,
@@ -68,6 +72,66 @@ export function computeOverdueDailyInterest(params: {
   const dueDays = parseYMDToUTCDays(dueDate);
   const todayDays = parseYMDToUTCDays(todayIST ?? getTodayISTInput());
   if (dueDays === null || todayDays === null) return empty;
+
+  const totalOverdueDays = todayDays - dueDays;
+  if (totalOverdueDays <= 0) return empty;
+
+  // Replay historical repayments when overdueInterestSettledUntil is not yet stored in DB
+  if (
+    !overdueInterestSettledUntil &&
+    principalPaise !== undefined &&
+    repayments &&
+    repayments.length > 0
+  ) {
+    let balance = Math.max(0, principalPaise);
+    let cursorDay = dueDays;
+    let totalAccruedInterest = 0;
+
+    const sorted = [...repayments].sort(
+      (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
+    );
+
+    for (const rep of sorted) {
+      const repYMD = getTodayISTInput(new Date(rep.created_at));
+      const repDays = parseYMDToUTCDays(repYMD) ?? cursorDay;
+      if (repDays > cursorDay) {
+        const spanDays = Math.min(repDays, todayDays) - cursorDay;
+        if (spanDays > 0 && balance > 0) {
+          const spanInterest = Math.round(
+            balance * (OVERDUE_DAILY_INTEREST_PCT / 100) * spanDays
+          );
+          balance += spanInterest;
+          totalAccruedInterest += spanInterest;
+        }
+        cursorDay = Math.min(repDays, todayDays);
+      }
+      balance = Math.max(0, balance - rep.amount_paise);
+    }
+
+    if (todayDays > cursorDay && balance > 0) {
+      const tailDays = todayDays - cursorDay;
+      const tailInterest = Math.round(
+        balance * (OVERDUE_DAILY_INTEREST_PCT / 100) * tailDays
+      );
+      balance += tailInterest;
+      totalAccruedInterest += tailInterest;
+    }
+
+    const dailyInterestPaise = Math.round(
+      balance * (OVERDUE_DAILY_INTEREST_PCT / 100)
+    );
+
+    return {
+      overdueDays: totalOverdueDays,
+      dailyInterestRatePct: OVERDUE_DAILY_INTEREST_PCT,
+      dailyInterestPaise,
+      accruedOverdueInterestPaise: Math.max(
+        totalAccruedInterest,
+        balance - base
+      ),
+      totalPayableWithOverdueInterestPaise: Math.max(base, balance),
+    };
+  }
 
   const settledDays = overdueInterestSettledUntil
     ? parseYMDToUTCDays(overdueInterestSettledUntil)

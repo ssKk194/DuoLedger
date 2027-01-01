@@ -180,4 +180,24 @@ describe("computeOverdueDailyInterest", () => {
     expect(nextDay.accruedOverdueInterestPaise).toBe(22);
     expect(nextDay.totalPayableWithOverdueInterestPaise).toBe(22106);
   });
+
+  it("replays historical repayments accurately when overdueInterestSettledUntil is null (420 - 220 today -> 200.84)", () => {
+    const res = computeOverdueDailyInterest({
+      outstandingPaise: 20000,
+      principalPaise: 42000,
+      repayments: [
+        {
+          amount_paise: 22000,
+          created_at: "2027-01-01T20:00:00.000Z", // 2027-01-02 01:30 IST
+        },
+      ],
+      dueDate: "2026-12-31",
+      status: "partially_repaid",
+      todayIST: "2027-01-02",
+    });
+
+    expect(res.overdueDays).toBe(2);
+    expect(res.accruedOverdueInterestPaise).toBe(84);
+    expect(res.totalPayableWithOverdueInterestPaise).toBe(20084);
+  });
 });
