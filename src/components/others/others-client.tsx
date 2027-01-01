@@ -553,18 +553,19 @@ export function OthersClient({
                       required
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>Payment date</Label>
-                    <Input
-                      type="date"
-                      max={today}
-                      value={extDate}
-                      onChange={(e) => setExtDate(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Due date (optional)</Label>
+                  <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+                    <div className="space-y-1.5">
+                      <Label>Payment date</Label>
+                      <Input
+                        type="date"
+                        max={today}
+                        value={extDate}
+                        onChange={(e) => setExtDate(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Due date (optional)</Label>
                     {showDuePicker || extDueDate ? (
                       <div className="flex items-center gap-1.5">
                         <Input
@@ -603,6 +604,7 @@ export function OthersClient({
                       If set, +0.1% daily overdue interest applies automatically
                       after the due date.
                     </p>
+                  </div>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Interest</Label>
@@ -1050,14 +1052,34 @@ export function OthersClient({
                         </Badge>
                       )}
                     </div>
-                    <CardDescription>
-                      {item.direction === "you_gave"
-                        ? `You paid/lent to ${item.external_person_name}`
-                        : `${item.external_person_name} paid/lent to you`}{" "}
-                      · {formatDateIST(item.payment_date)}
-                      {item.due_date
-                        ? ` · Due ${formatDateIST(item.due_date)}`
-                        : ""}
+                    <CardDescription className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <span>
+                        {item.direction === "you_gave"
+                          ? `You paid/lent to ${item.external_person_name}`
+                          : `${item.external_person_name} paid/lent to you`}{" "}
+                        · {formatDateIST(item.payment_date)}
+                      </span>
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        ·{" "}
+                        {item.due_date
+                          ? `Due ${formatDateIST(item.due_date)}`
+                          : "Due date: Not set"}
+                      </span>
+                      {isOpen &&
+                        item.direction === "you_gave" &&
+                        editingDueExtId !== item.id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDueExtId(item.id);
+                              setEditingDueExtVal(item.due_date ?? "");
+                            }}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 underline-offset-2 hover:bg-slate-100 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <Calendar className="h-3 w-3" />
+                            {item.due_date ? "Edit" : "Set due date"}
+                          </button>
+                        )}
                     </CardDescription>
                   </div>
                   <div className="text-left sm:text-right">

@@ -547,17 +547,18 @@ export function LoansClient({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="loanDate">Payment date</Label>
-                <Input
-                  id="loanDate"
-                  type="date"
-                  max={today}
-                  {...loanForm.register("loanDate")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="dueDate">Due date (optional)</Label>
+              <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="loanDate">Payment date</Label>
+                  <Input
+                    id="loanDate"
+                    type="date"
+                    max={today}
+                    {...loanForm.register("loanDate")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="dueDate">Due date (optional)</Label>
                 {showDueDatePicker || watchedDueDate ? (
                   <div className="flex items-center gap-1.5">
                     <Input
@@ -597,6 +598,7 @@ export function LoansClient({
                   After the due date, +0.1% daily overdue interest applies
                   automatically.
                 </p>
+              </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="interestType">Interest</Label>
@@ -794,16 +796,39 @@ export function LoansClient({
                         </Badge>
                       )}
                     </div>
-                    <CardDescription>
-                      {nameFor(loan.lender_id)} paid for{" "}
-                      {nameFor(loan.borrower_id)} ·{" "}
-                      {formatDateIST(loan.loan_date)}
-                      {loan.due_date
-                        ? ` · Due ${formatDateIST(loan.due_date)}`
-                        : ""}
-                      {periodicInterestPaise > 0
-                        ? ` · Est. interest: ${formatPaiseToINR(periodicInterestPaise)}/${loan.interest_type === "monthly" ? "mo" : "yr"}`
-                        : ""}
+                    <CardDescription className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <span>
+                        {nameFor(loan.lender_id)} paid for{" "}
+                        {nameFor(loan.borrower_id)} ·{" "}
+                        {formatDateIST(loan.loan_date)}
+                      </span>
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        ·{" "}
+                        {loan.due_date
+                          ? `Due ${formatDateIST(loan.due_date)}`
+                          : "Due date: Not set"}
+                      </span>
+                      {isOpen &&
+                        loan.lender_id === currentUserId &&
+                        editingDueLoanId !== loan.id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDueLoanId(loan.id);
+                              setEditingDueDateVal(loan.due_date ?? "");
+                            }}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 underline-offset-2 hover:bg-slate-100 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <Calendar className="h-3 w-3" />
+                            {loan.due_date ? "Edit" : "Set due date"}
+                          </button>
+                        )}
+                      {periodicInterestPaise > 0 && (
+                        <span>
+                          · Est. interest: {formatPaiseToINR(periodicInterestPaise)}/
+                          {loan.interest_type === "monthly" ? "mo" : "yr"}
+                        </span>
+                      )}
                     </CardDescription>
                   </div>
 
